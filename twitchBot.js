@@ -105,6 +105,7 @@ let acquireMusicLockRef = null;
 let getMusicLockStatusRef = null;
 let pausedAlertsQueueRef = null;
 let pinataManagerRef = null;
+let pizarronManagerRef = null;
 
 function isUserCelebratedThisYear(user, status) {
     if (isUserCelebratedThisYearRef) {
@@ -889,7 +890,8 @@ const BUILT_IN_COMMAND_NAMES = [
     '!alertas', '!hbalertas', '!cumplealertas',
     '!rec', '!grabar', '!hbgrabacion', '!hbmodovideo',
     '!silencio', '!hbpruebas', '!hbsilencio', '!hbsilent', '!hbmodoprueba',
-    '!stream', '!live'
+    '!stream', '!live',
+    '!pizarron', '!pizarra', '!nota', '!contador', '!muertes'
 ];
 
     // ─── EJECUCIÓN DE COMANDOS PERSONALIZADOS ESTILO STREAMELEMENTS ──────────
@@ -1006,7 +1008,8 @@ const BUILT_IN_COMMAND_NAMES = [
         '!libre', '!abrir', '!hblibre', '!hbdesbloquear', '!hbabrir',
         '!listo', '!hecho', '!yacelebro', '!hbyacelebro', '!hbcelebrado', '!hblisto', '!hbyafestejo',
         '!relanzar', '!reinicio', '!hbrelanzar', '!hbreiniciar', '!hbreset',
-        '!silencio', '!hbpruebas', '!hbsilencio', '!hbsilent', '!hbmodoprueba'
+        '!silencio', '!hbpruebas', '!hbsilencio', '!hbsilent', '!hbmodoprueba',
+        '!pizarron', '!pizarra', '!nota', '!contador', '!muertes'
     ];
     if (KNOWN_COMMANDS.includes(command)) {
         if (isCommandRateLimited(sender, command)) {
@@ -1877,6 +1880,81 @@ if (command === '!alertas' || command === '!hbalertas' || command === '!cumpleal
 
         return sendChat(`🔄 @${sender}, celebración de @${targetUser.display_name || targetUser.username} reiniciada. Ya puede usar !cumplehoy 🎂`);
     }
+
+    // COMANDO MOD 9: !pizarron / !pizarra / !nota (Control rápido del Pizarrón en vivo)
+    if (command === '!pizarron' || command === '!pizarra' || command === '!nota') {
+        if (!isStreamerOrMod(tags, channel)) {
+            return sendChat(`⛔ @${sender}, el pizarrón en directo es exclusivo de streamer y mods 🛡️`);
+        }
+        if (!pizarronManagerRef) return;
+
+        const fullArg = parts.slice(1).join(' ').trim();
+        const lowerArg = fullArg.toLowerCase();
+
+        if (!fullArg) {
+            const st = pizarronManagerRef.getPublicState();
+            return sendChat(`🎨 Pizarrón ${st.visible ? 'VISIBLE 🟢' : 'OCULTO ⚪'} | Panel: ${appUrlRef}/pizarron | Uso: !pizarron on/off/limpiar o !nota <texto>`);
+        }
+        if (lowerArg === 'on' || lowerArg === 'mostrar' || lowerArg === 'ver') {
+            pizarronManagerRef.updateConfig({ visible: true }, sender);
+            return sendChat(`🎨 @${sender}, Pizarrón MOSTRADO en pantalla ✅`);
+        }
+        if (lowerArg === 'off' || lowerArg === 'ocultar' || lowerArg === 'quitar') {
+            pizarronManagerRef.updateConfig({ visible: false }, sender);
+            return sendChat(`🙈 @${sender}, Pizarrón OCULTADO del stream`);
+        }
+        if (lowerArg === 'limpiar' || lowerArg === 'clear' || lowerArg === 'borrar') {
+            pizarronManagerRef.clearAllContent(sender);
+            return sendChat(`🧹 @${sender}, contenido del Pizarrón limpiado`);
+        }
+
+        pizarronManagerRef.updateConfig({ visible: true }, sender);
+        pizarronManagerRef.updateNote({ enabled: true, text: fullArg.slice(0, 280) }, sender);
+        return sendChat(`📌 @${sender}, nota fijada en el Pizarrón en vivo: "${fullArg.slice(0, 80)}" ✨`);
+    }
+
+    // COMANDO MOD 10: !contador / !muertes [+1 | -1 | reset | <nombre>]
+    if (command === '!contador' || command === '!muertes') {
+        if (!isStreamerOrMod(tags, channel)) {
+            return sendChat(`⛔ @${sender}, los contadores del pizarrón son exclusivos de streamer y mods 🛡️`);
+        }
+        if (!pizarronManagerRef) return;
+
+        const st = pizarronManagerRef.getPublicState();
+        const rawArgs = parts.slice(1);
+        const arg0 = (rawArgs[0] || '').toLowerCase();
+        const arg1 = (rawArgs[1] || '').toLowerCase();
+
+        const isOpOnly = !rawArgs.length || ['+1', '+2', '-1', 'reset', '0'].includes(arg0);
+        const searchName = isOpOnly ? (command === '!muertes' ? 'muert' : '') : arg0;
+        const opToken = isOpOnly ? arg0 : (arg1 || '+1');
+
+        let targetCounter = st.counters.find(c =>
+            searchName ? c.label.toLowerCase().includes(searchName) : true
+        ) || (isOpOnly ? st.counters[0] : null);
+
+        if (!targetCounter) {
+            targetCounter = pizarronManagerRef.addCounter({
+                emoji: command === '!muertes' ? '💀' : '🔢',
+                label: command === '!muertes' ? 'Muertes' : (rawArgs[0] && !isOpOnly ? rawArgs[0].slice(0, 24) : 'Contador'),
+                value: 0
+            }, sender);
+        }
+
+        if (opToken === 'reset' || opToken === '0') {
+            const updated = pizarronManagerRef.updateCounter(targetCounter.id, { value: 0 }, sender);
+            pizarronManagerRef.updateConfig({ visible: true }, sender);
+            return sendChat(`🔄 @${sender}, ${updated.emoji} ${updated.label} reiniciado a 0`);
+        }
+
+        let delta = 1;
+        if (opToken === '-1') delta = -1;
+        else if (opToken === '+2') delta = 2;
+
+        const updated = pizarronManagerRef.updateCounter(targetCounter.id, { delta }, sender);
+        pizarronManagerRef.updateConfig({ visible: true }, sender);
+        return sendChat(`${updated.emoji} ${updated.label}: ${updated.value} (actualizado por @${sender})`);
+    }
 }
 
 // ─── CONEXIÓN / DESCONEXIÓN DEL BOT ─────────────────────────────────────────
@@ -1983,6 +2061,7 @@ function initTwitchBot(options) {
     getMusicLockStatusRef = options.getMusicLockStatus || null;
     pausedAlertsQueueRef = options.pausedAlertsQueue || null;
     pinataManagerRef = options.pinataManager || null;
+    pizarronManagerRef = options.pizarronManager || null;
 
     if (options.initialConfig) {
         botConfig = { ...botConfig, ...options.initialConfig };

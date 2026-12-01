@@ -80,6 +80,7 @@ let appSettings = {
 
 const twitchBot = require('./twitchBot');
 const pinataManager = require('./pinataManager');
+const pizarronManager = require('./pizarronManager');
 
 const pausedAlertsQueue = []; // Alertas en cola cuando la streamer pausa las alertas en vivo
 
@@ -454,6 +455,18 @@ pinataManager.init({
     sendChat: (msg) => twitchBot.sendChat(msg)
 });
 
+function initPizarronService() {
+    pizarronManager.init({
+        broadcastToOverlay: (data) => broadcastToOverlay(data),
+        initialData: appSettings.pizarron_state || null,
+        modPin: process.env.MOD_BOARD_PIN || appSettings.pizarron_mod_pin || 'yocapimod',
+        saveSettings: (partial) => {
+            appSettings = { ...appSettings, ...partial };
+            saveAppSettings();
+        }
+    });
+}
+
 function initBotService() {
     twitchBot.initTwitchBot({
         db,
@@ -469,6 +482,7 @@ function initBotService() {
         getMusicLockStatus: () => getMusicLockStatus(),
         pausedAlertsQueue,
         pinataManager,
+        pizarronManager,
         saveSettings: (partial) => {
             appSettings = { ...appSettings, ...partial };
             saveAppSettings();
@@ -1179,7 +1193,8 @@ app.get('/api/overlay/stream', (req, res) => {
     res.write(`data: ${JSON.stringify({ 
         type: 'connected', 
         time: Date.now(),
-        config: appSettings.overlay_config || DEFAULT_OVERLAY_CONFIG
+        config: appSettings.overlay_config || DEFAULT_OVERLAY_CONFIG,
+        pizarron: pizarronManager.getPublicState()
     })}\n\n`);
     sseClients.add(res);
 
@@ -1193,10 +1208,16 @@ app.get('/api/overlay/config', (req, res) => {
     res.json(appSettings.overlay_config || DEFAULT_OVERLAY_CONFIG);
 });
 
+// Obtener estado actual del Pizarrón para el overlay
+app.get('/api/overlay/pizarron', (req, res) => {
+    res.json(pizarronManager.getPublicState());
+});
+
 setInterval(() => {
     if (sseClients.size > 0) {
         broadcastToOverlay({ type: 'ping', time: Date.now() });
     }
+    pizarronManager.broadcastToMods({ type: 'ping', time: Date.now() });
 }, 20_000);
 
 // ─── Middleware de Seguridad para el Dashboard ──────────────────────────────
@@ -2130,6 +2151,15 @@ app.post('/api/dashboard/restore-config', authenticateDashboard, async (req, res
         if (typeof imported.felicitations_enabled === 'boolean') {
             appSettings.felicitations_enabled = imported.felicitations_enabled;
         }
+        if (imported.pizarron_state && typeof imported.pizarron_state === 'object') {
+            appSettings.pizarron_state = imported.pizarron_state;
+            pizarronManager.hydrateState(imported.pizarron_state);
+            pizarronManager.broadcastState('restore');
+        }
+        if (typeof imported.pizarron_mod_pin === 'string' && imported.pizarron_mod_pin.trim().length >= 4) {
+            appSettings.pizarron_mod_pin = imported.pizarron_mod_pin.trim();
+            pizarronManager.setModPin(appSettings.pizarron_mod_pin);
+        }
 
         saveAppSettings();
 
@@ -2549,6 +2579,225 @@ app.get('/api/bot/month', async (req, res) => {
     }
 });
 
+// ─── API DEL PIZARRÓN INTERACTIVO EN VIVO (STREAMER & MODS) ─────────────────
+function getBoardAuthRole(req) {
+    const modPin = pizarronManager.getModPin();
+    if (
+        req.cookies?.yocapi_dashboard_auth === DASHBOARD_KEY ||
+        req.headers['x-dashboard-key'] === DASHBOARD_KEY ||
+        req.cookies?.yocapi_board_auth === DASHBOARD_KEY ||
+        req.headers['x-board-key'] === DASHBOARD_KEY
+    ) {
+        return 'streamer';
+    }
+    if (
+        req.cookies?.yocapi_board_auth === modPin ||
+        req.headers['x-board-key'] === modPin ||
+        (req.query?.key && req.query.key === modPin) ||
+        (req.query?.key && req.query.key === DASHBOARD_KEY)
+    ) {
+        return req.query?.key === DASHBOARD_KEY ? 'streamer' : 'mod';
+    }
+    return null;
+}
+
+function authenticateBoard(req, res, next) {
+    const role = getBoardAuthRole(req);
+    if (!role) {
+        return res.status(403).json({ error: 'Acceso no autorizado al Pizarrón. Ingresa la clave de moderador.' });
+    }
+    req.boardRole = role;
+    req.boardEditor = (req.headers['x-board-editor'] || req.cookies?.yocapi_board_nick || (role === 'streamer' ? STREAMER_LOGIN : 'Moderador')).toString().slice(0, 30);
+    next();
+}
+
+app.get('/api/pizarron/auth-status', (req, res) => {
+    const role = getBoardAuthRole(req);
+    res.json({
+        authenticated: !!role,
+        role,
+        nick: req.cookies?.yocapi_board_nick || (role === 'streamer' ? STREAMER_LOGIN : ''),
+        activeOverlayCount: sseClients.size
+    });
+});
+
+app.post('/api/pizarron/login', (req, res) => {
+    const { key, nick } = req.body || {};
+    const trimmed = String(key || '').trim();
+    const modPin = pizarronManager.getModPin();
+    let role = null;
+    if (trimmed && trimmed === DASHBOARD_KEY) role = 'streamer';
+    else if (trimmed && trimmed === modPin) role = 'mod';
+
+    if (!role) {
+        return res.status(403).json({ success: false, error: 'Clave incorrecta. Solicítala a la streamer.' });
+    }
+
+    const cleanNick = String(nick || '').trim().slice(0, 30) || (role === 'streamer' ? STREAMER_LOGIN : 'Moderador');
+    res.cookie('yocapi_board_auth', trimmed, {
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: 30 * 24 * 60 * 60 * 1000
+    });
+    res.cookie('yocapi_board_nick', cleanNick, {
+        httpOnly: false,
+        sameSite: 'lax',
+        maxAge: 30 * 24 * 60 * 60 * 1000
+    });
+    res.json({ success: true, role, nick: cleanNick });
+});
+
+app.post('/api/pizarron/logout', (req, res) => {
+    res.clearCookie('yocapi_board_auth');
+    res.clearCookie('yocapi_board_nick');
+    res.json({ success: true });
+});
+
+app.get('/api/pizarron/stream', authenticateBoard, (req, res) => {
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive'
+    });
+    res.write(`data: ${JSON.stringify({
+        type: 'pizarron_connected',
+        state: pizarronManager.getPublicState(),
+        activeOverlayCount: sseClients.size
+    })}\n\n`);
+    pizarronManager.addModClient(res);
+    req.on('close', () => pizarronManager.removeModClient(res));
+});
+
+app.get('/api/pizarron/state', authenticateBoard, (req, res) => {
+    res.json({
+        success: true,
+        state: pizarronManager.getPublicState(),
+        activeOverlayCount: sseClients.size
+    });
+});
+
+app.post('/api/pizarron/config', authenticateBoard, (req, res) => {
+    const state = pizarronManager.updateConfig(req.body || {}, req.boardEditor);
+    res.json({ success: true, state });
+});
+
+app.post('/api/pizarron/stroke', authenticateBoard, (req, res) => {
+    const { action, stroke } = req.body || {};
+    if (action === 'undo') {
+        return res.json({ success: true, state: pizarronManager.undoStroke(req.boardEditor) });
+    }
+    if (action === 'clear') {
+        return res.json({ success: true, state: pizarronManager.clearStrokes(req.boardEditor) });
+    }
+    const added = pizarronManager.addStroke(stroke, req.boardEditor);
+    if (!added) {
+        return res.status(400).json({ success: false, error: 'Trazo inválido' });
+    }
+    res.json({ success: true, stroke: added });
+});
+
+app.post('/api/pizarron/stickers', authenticateBoard, (req, res) => {
+    const { action, id, sticker } = req.body || {};
+    if (action === 'clear') {
+        return res.json({ success: true, state: pizarronManager.clearStickers(req.boardEditor) });
+    }
+    if (action === 'remove' && id) {
+        return res.json({ success: true, state: pizarronManager.removeSticker(id, req.boardEditor) });
+    }
+    if (action === 'update' && id) {
+        const updated = pizarronManager.updateSticker(id, sticker || req.body, req.boardEditor);
+        return res.json({ success: !!updated, sticker: updated, state: pizarronManager.getPublicState() });
+    }
+    const added = pizarronManager.addSticker(sticker || req.body, req.boardEditor);
+    if (!added) {
+        return res.status(400).json({ success: false, error: 'Sticker o imagen inválida (usa URL http/https)' });
+    }
+    res.json({ success: true, sticker: added, state: pizarronManager.getPublicState() });
+});
+
+app.post('/api/pizarron/note', authenticateBoard, (req, res) => {
+    const state = pizarronManager.updateNote(req.body || {}, req.boardEditor);
+    res.json({ success: true, state });
+});
+
+app.post('/api/pizarron/counters', authenticateBoard, (req, res) => {
+    const { action, id, label, emoji, value, delta } = req.body || {};
+    if (action === 'add') {
+        const added = pizarronManager.addCounter({ label, emoji, value }, req.boardEditor);
+        if (!added) return res.status(400).json({ success: false, error: 'Nombre de contador requerido' });
+        return res.json({ success: true, counter: added, state: pizarronManager.getPublicState() });
+    }
+    if (action === 'remove' && id) {
+        return res.json({ success: true, state: pizarronManager.removeCounter(id, req.boardEditor) });
+    }
+    if (action === 'update' && id) {
+        const updated = pizarronManager.updateCounter(id, { delta, value, label, emoji }, req.boardEditor);
+        if (!updated) return res.status(404).json({ success: false, error: 'Contador no encontrado' });
+        return res.json({ success: true, counter: updated, state: pizarronManager.getPublicState() });
+    }
+    res.status(400).json({ success: false, error: 'Acción inválida' });
+});
+
+app.post('/api/pizarron/checklist', authenticateBoard, (req, res) => {
+    const { action, id, text, done } = req.body || {};
+    if (action === 'add') {
+        const item = pizarronManager.addChecklistItem(text, req.boardEditor);
+        if (!item) return res.status(400).json({ success: false, error: 'Escribe el texto del reto' });
+        return res.json({ success: true, item, state: pizarronManager.getPublicState() });
+    }
+    if (action === 'toggle' && id) {
+        const item = pizarronManager.toggleChecklistItem(id, done, req.boardEditor);
+        return res.json({ success: !!item, state: pizarronManager.getPublicState() });
+    }
+    if (action === 'remove' && id) {
+        return res.json({ success: true, state: pizarronManager.removeChecklistItem(id, req.boardEditor) });
+    }
+    if (action === 'clear_done') {
+        return res.json({ success: true, state: pizarronManager.clearCompletedChecklist(req.boardEditor) });
+    }
+    res.status(400).json({ success: false, error: 'Acción inválida' });
+});
+
+app.post('/api/pizarron/timer', authenticateBoard, (req, res) => {
+    const state = pizarronManager.controlTimer(req.body || {}, req.boardEditor);
+    res.json({ success: true, state });
+});
+
+app.post('/api/pizarron/effect', authenticateBoard, (req, res) => {
+    const payload = pizarronManager.triggerEffect({ ...(req.body || {}), author: req.boardEditor });
+    res.json({ success: true, effect: payload });
+});
+
+app.post('/api/pizarron/clear-all', authenticateBoard, (req, res) => {
+    const state = pizarronManager.clearAllContent(req.boardEditor);
+    res.json({ success: true, state });
+});
+
+// Gestión de clave de moderadores desde el Dashboard de Streamer
+app.get('/api/dashboard/pizarron-access', authenticateDashboard, (req, res) => {
+    const modPin = pizarronManager.getModPin();
+    res.json({
+        success: true,
+        modPin,
+        boardUrl: '/pizarron',
+        invitePath: `/pizarron?key=${encodeURIComponent(modPin)}`,
+        state: pizarronManager.getPublicState()
+    });
+});
+
+app.post('/api/dashboard/pizarron-pin', authenticateDashboard, (req, res) => {
+    const result = pizarronManager.setModPin(req.body?.modPin);
+    if (!result.success) {
+        return res.status(400).json(result);
+    }
+    res.json({
+        success: true,
+        modPin: result.modPin,
+        invitePath: `/pizarron?key=${encodeURIComponent(result.modPin)}`,
+        message: '🔑 Clave de Pizarrón para moderadores actualizada y guardada'
+    });
+});
+
 // ─── Rutas Frontend ─────────────────────────────────────────────────────────
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/overlay', (req, res) => res.sendFile(path.join(__dirname, 'public', 'overlay.html')));
@@ -2557,6 +2806,19 @@ app.get('/comandos', (req, res) => res.sendFile(path.join(__dirname, 'public', '
 app.get('/ayuda', (req, res) => res.sendFile(path.join(__dirname, 'public', 'comandos.html')));
 app.get(['/gestor-comandos', '/comandos-manager', '/bot-comandos', '/streamelements'], (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'gestor-comandos', 'index.html'));
+});
+app.get(['/pizarron', '/pizarra', '/board'], (req, res) => {
+    const queryKey = String(req.query?.key || '').trim();
+    const modPin = pizarronManager.getModPin();
+    if (queryKey && (queryKey === modPin || queryKey === DASHBOARD_KEY)) {
+        res.cookie('yocapi_board_auth', queryKey, {
+            httpOnly: true,
+            sameSite: 'lax',
+            maxAge: 30 * 24 * 60 * 60 * 1000
+        });
+        return res.redirect('/pizarron');
+    }
+    res.sendFile(path.join(__dirname, 'public', 'pizarron.html'));
 });
 
 // Ruta secreta del Dashboard
@@ -2577,6 +2839,7 @@ app.get(['/dashboard', '/dashboard.html', '/admin', '/panel'], (req, res) => {
 // ─── Inicio del Servidor con Carga Asíncrona de Firestore ──────────────────
 async function startServer() {
     await loadInitialSettings();
+    initPizarronService();
     initBotService();
 
     // Consolidar automáticamente cuentas duplicadas por cambio de nombre
