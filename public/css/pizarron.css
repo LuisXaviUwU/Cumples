@@ -1200,3 +1200,211 @@ body {
     max-height: none;
   }
 }
+
+/* ─── MODO BORRADOR & PREVISUALIZADOR DE IMÁGENES ──────────────────────── */
+.piz-draft-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.piz-draft-toggle-btn.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #fbbf24;
+  color: #fde047;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.25);
+}
+
+.piz-draft-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(180, 83, 9, 0.12));
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  border-radius: var(--radius-md);
+  flex-wrap: wrap;
+}
+
+.piz-draft-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.piz-draft-banner-info span {
+  font-size: 1.3rem;
+}
+
+.piz-draft-banner-info strong {
+  display: block;
+  font-size: 0.82rem;
+  color: #fde047;
+  letter-spacing: 0.03em;
+}
+
+.piz-draft-banner-info p {
+  font-size: 0.76rem;
+  color: #fef3c7;
+  margin: 0;
+}
+
+.piz-draft-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.piz-btn-publish {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4);
+  transition: var(--transition);
+}
+
+.piz-btn-publish:hover {
+  transform: translateY(-1px);
+}
+
+.piz-img-studio-box {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.piz-upload-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(145, 70, 255, 0.18);
+  border: 1px solid rgba(145, 70, 255, 0.45);
+  color: var(--purple-light);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.piz-upload-chip:hover {
+  background: var(--purple);
+  color: #fff;
+}
+
+.piz-img-preview-box {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 125px;
+  max-height: 190px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.18);
+  background: repeating-conic-gradient(#12101f 0% 25%, #0c0a16 0% 50%) 50% / 20px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 8px;
+}
+
+.piz-img-preview-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.piz-img-preview-empty span:first-child {
+  font-size: 1.5rem;
+}
+
+.piz-img-preview-el {
+  max-width: 100%;
+  max-height: 170px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.piz-img-preview-status {
+  margin-top: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.piz-img-preview-status.ok {
+  color: #34d399;
+}
+
+.piz-img-preview-status.err {
+  color: #fb7185;
+}
+
+.piz-img-actions-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.piz-img-actions-row button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.piz-staged-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.piz-staged-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+
+.piz-staged-thumb {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  flex-shrink: 0;
+}
+
+.piz-staged-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
