@@ -338,6 +338,19 @@ function connectSSE() {
       if (data.type === 'connected') {
         // Aplicar configuración enviada en el momento de conexión (puede sobreescribir el REST inicial)
         if (data.config) applyOverlayConfig(data.config);
+        if (data.pizarron) applyPizarronState(data.pizarron);
+        return;
+      }
+      if (data.type === 'pizarron_state' && data.state) {
+        applyPizarronState(data.state);
+        return;
+      }
+      if (data.type === 'pizarron_stroke_add' && data.stroke) {
+        appendPizarronStroke(data.stroke);
+        return;
+      }
+      if (data.type === 'pizarron_effect') {
+        handlePizarronEffect(data);
         return;
       }
       if (data.type === 'overlay_config' && data.config) {
@@ -1046,6 +1059,499 @@ function cancelPinataUI() {
   if (pinataResultCard) pinataResultCard.style.display = 'none';
   if (pinataTimeoutCard) pinataTimeoutCard.style.display = 'none';
 }
+
+// ===========================================================================
+// PIZARRÓN INTERACTIVO EN VIVO (STREAMER & MODERADORES)
+// ===========================================================================
+
+const pizarronLayer = document.getElementById('pizarron-layer');
+const pizarronBoardStage = document.getElementById('pizarron-board-stage');
+const pizarronBoardTitle = document.getElementById('pizarron-board-title');
+const pizarronTimerPill = document.getElementById('pizarron-timer-pill');
+const pizarronTimerLabel = document.getElementById('pizarron-timer-label');
+const pizarronTimerClock = document.getElementById('pizarron-timer-clock');
+const pizarronNoteBox = document.getElementById('pizarron-note-box');
+const pizarronNoteTitle = document.getElementById('pizarron-note-title');
+const pizarronNoteText = document.getElementById('pizarron-note-text');
+const pizarronCountersRow = document.getElementById('pizarron-counters-row');
+const pizarronChecklistBox = document.getElementById('pizarron-checklist-box');
+const pizarronBoardCanvasWrap = document.getElementById('pizarron-board-canvas-wrap');
+const pizarronBoardCanvas = document.getElementById('pizarron-board-canvas');
+const pizarronBoardStickers = document.getElementById('pizarron-board-stickers');
+const pizarronTransparentCanvas = document.getElementById('pizarron-transparent-canvas');
+const pizarronTransparentStickers = document.getElementById('pizarron-transparent-stickers');
+const pizarronReactionsLayer = document.getElementById('pizarron-reactions-layer');
+
+let currentPizarronState = null;
+let pizarronTimerTick = null;
+
+function sanitizeOverlayImgSrc(src) {
+  if (!src || typeof src !== 'string') return '';
+  const trimmed = src.trim();
+  if (trimmed.startsWith('/img/') && !trimmed.includes('..')) return trimmed;
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
+  return '';
+}
+
+function drawStrokeOnCanvas(ctx, stroke, w, h) {
+  if (!stroke || !Array.isArray(stroke.points) || stroke.points.length === 0) return;
+  const pts = stroke.points;
+  const scaleFactor = Math.max(0.5, w / 960);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (stroke.tool === 'eraser') {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.strokeStyle = 'rgba(0,0,0,1)';
+    ctx.lineWidth = (stroke.size || 10) * 2.2 * scaleFactor;
+  } else if (stroke.tool === 'highlighter') {
+    ctx.globalAlpha = 0.38;
+    ctx.strokeStyle = stroke.color || '#fbbf24';
+    ctx.lineWidth = (stroke.size || 8) * 2.4 * scaleFactor;
+  } else {
+    ctx.strokeStyle = stroke.color || '#ffffff';
+    ctx.lineWidth = (stroke.size || 4) * scaleFactor;
+  }
+
+  if (stroke.tool === 'text' && stroke.text) {
+    const p = pts[0];
+    const fontSize = Math.max(16, Math.round((stroke.size || 6) * 4.2 * scaleFactor));
+    ctx.font = `800 ${fontSize}px "Outfit", sans-serif`;
+    ctx.fillStyle = stroke.color || '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,0.85)';
+    ctx.shadowBlur = 6;
+    ctx.fillText(stroke.text, p.x * w, p.y * h);
+    ctx.restore();
+    return;
+  }
+
+  if (stroke.tool === 'rect' && pts.length >= 2) {
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    ctx.strokeRect(start.x * w, start.y * h, (end.x - start.x) * w, (end.y - start.y) * h);
+    ctx.restore();
+    return;
+  }
+
+  if (stroke.tool === 'circle' && pts.length >= 2) {
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    const cx = ((start.x + end.x) / 2) * w;
+    const cy = ((start.y + end.y) / 2) * h;
+    const rx = Math.abs(end.x - start.x) * w / 2;
+    const ry = Math.abs(end.y - start.y) * h / 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(2, ry), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (stroke.tool === 'arrow' && pts.length >= 2) {
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    const x1 = start.x * w, y1 = start.y * h;
+    const x2 = end.x * w, y2 = end.y * h;
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const headLen = Math.max(12, (stroke.size || 4) * 3.5 * scaleFactor);
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x * w, pts[0].y * h);
+  if (pts.length === 1) {
+    ctx.lineTo(pts[0].x * w + 0.5, pts[0].y * h + 0.5);
+  } else {
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].x * w, pts[i].y * h);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderPizarronCanvases(state) {
+  if (!state) return;
+  const strokes = Array.isArray(state.strokes) ? state.strokes : [];
+
+  if (state.displayMode === 'transparent') {
+    if (pizarronTransparentCanvas) {
+      const w = window.innerWidth || 1920;
+      const h = window.innerHeight || 1080;
+      if (pizarronTransparentCanvas.width !== w || pizarronTransparentCanvas.height !== h) {
+        pizarronTransparentCanvas.width = w;
+        pizarronTransparentCanvas.height = h;
+      }
+      const ctx = pizarronTransparentCanvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      strokes.forEach(s => drawStrokeOnCanvas(ctx, s, w, h));
+    }
+  } else if (pizarronBoardCanvas) {
+    const w = 960;
+    const h = 540;
+    if (pizarronBoardCanvas.width !== w || pizarronBoardCanvas.height !== h) {
+      pizarronBoardCanvas.width = w;
+      pizarronBoardCanvas.height = h;
+    }
+    const ctx = pizarronBoardCanvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    strokes.forEach(s => drawStrokeOnCanvas(ctx, s, w, h));
+  }
+}
+
+function renderPizarronStickers(state) {
+  const stickers = Array.isArray(state?.stickers) ? state.stickers : [];
+  const targetContainer = state?.displayMode === 'transparent' ? pizarronTransparentStickers : pizarronBoardStickers;
+  const otherContainer = state?.displayMode === 'transparent' ? pizarronBoardStickers : pizarronTransparentStickers;
+  if (otherContainer) otherContainer.innerHTML = '';
+  if (!targetContainer) return;
+
+  targetContainer.innerHTML = '';
+  stickers.forEach(stk => {
+    const el = document.createElement('div');
+    el.className = 'pizarron-sticker-item';
+    el.style.left = `${(stk.x || 0.5) * 100}%`;
+    el.style.top = `${(stk.y || 0.5) * 100}%`;
+    el.style.transform = `translate(-50%, -50%) scale(${stk.scale || 1}) rotate(${stk.rotation || 0}deg)`;
+
+    if (stk.kind === 'image') {
+      const safeSrc = sanitizeOverlayImgSrc(stk.content);
+      if (safeSrc) {
+        const img = document.createElement('img');
+        img.className = 'pizarron-sticker-img';
+        img.src = safeSrc;
+        img.alt = stk.label || 'Sticker';
+        img.onerror = () => { img.style.display = 'none'; };
+        el.appendChild(img);
+      }
+    } else {
+      const span = document.createElement('span');
+      span.className = 'pizarron-sticker-emoji';
+      span.textContent = stk.content || '✨';
+      el.appendChild(span);
+    }
+
+    if (stk.label) {
+      const lbl = document.createElement('span');
+      lbl.className = 'pizarron-sticker-label';
+      lbl.textContent = stk.label;
+      el.appendChild(lbl);
+    }
+    targetContainer.appendChild(el);
+  });
+}
+
+function updatePizarronTimerDisplay() {
+  if (!pizarronTimerPill || !currentPizarronState?.timer) return;
+  const t = currentPizarronState.timer;
+  if (!t.active) {
+    pizarronTimerPill.style.display = 'none';
+    pizarronTimerPill.classList.remove('urgent');
+    return;
+  }
+
+  let remSec = 0;
+  if (t.paused) {
+    remSec = Math.max(0, t.pausedRemainingSec || 0);
+  } else if (t.endsAt) {
+    remSec = Math.max(0, Math.ceil((t.endsAt - Date.now()) / 1000));
+  }
+
+  const mins = String(Math.floor(remSec / 60)).padStart(2, '0');
+  const secs = String(remSec % 60).padStart(2, '0');
+  if (pizarronTimerLabel) pizarronTimerLabel.textContent = t.label || '⏱️';
+  if (pizarronTimerClock) pizarronTimerClock.textContent = t.paused ? `${mins}:${secs} ⏸` : `${mins}:${secs}`;
+  pizarronTimerPill.classList.toggle('urgent', !t.paused && remSec > 0 && remSec <= 15);
+  pizarronTimerPill.style.display = 'inline-flex';
+}
+
+function applyPizarronState(state) {
+  if (!state || !pizarronLayer) return;
+  currentPizarronState = state;
+
+  pizarronLayer.classList.toggle('visible', !!state.visible);
+  pizarronLayer.classList.toggle('mode-transparent', state.displayMode === 'transparent');
+
+  if (pizarronBoardStage) {
+    const themes = ['theme-neon-twitch', 'theme-chalkboard', 'theme-glass-dark', 'theme-whiteboard', 'theme-cyber-pink'];
+    pizarronBoardStage.classList.remove(...themes);
+    pizarronBoardStage.classList.add(`theme-${state.theme || 'neon-twitch'}`);
+
+    const pos = state.position || {};
+    pizarronBoardStage.style.setProperty('--piz-pos-x', `${pos.posX ?? 82}%`);
+    pizarronBoardStage.style.setProperty('--piz-pos-y', `${pos.posY ?? 32}%`);
+    pizarronBoardStage.style.setProperty('--piz-width', `${pos.widthPct ?? 28}vw`);
+    pizarronBoardStage.style.setProperty('--piz-opacity', `${pos.opacity ?? 0.94}`);
+  }
+
+  if (pizarronBoardTitle) {
+    pizarronBoardTitle.textContent = state.title || '📌 Pizarrón del Stream';
+  }
+
+  // Nota fijada
+  const hasNote = !!(state.note && state.note.enabled && state.note.text);
+  if (pizarronNoteBox) {
+    pizarronNoteBox.style.display = hasNote ? 'block' : 'none';
+    pizarronNoteBox.className = `pizarron-note-box style-${state.note?.style || 'purple'}`;
+    if (pizarronNoteTitle) {
+      pizarronNoteTitle.textContent = state.note?.title || '';
+      pizarronNoteTitle.style.display = state.note?.title ? 'block' : 'none';
+    }
+    if (pizarronNoteText) pizarronNoteText.textContent = state.note?.text || '';
+  }
+
+  // Contadores
+  const counters = Array.isArray(state.counters) ? state.counters : [];
+  if (pizarronCountersRow) {
+    pizarronCountersRow.innerHTML = '';
+    if (counters.length > 0) {
+      pizarronCountersRow.style.display = 'flex';
+      counters.forEach(c => {
+        const pill = document.createElement('div');
+        pill.className = 'pizarron-counter-pill';
+        const em = document.createElement('span');
+        em.textContent = c.emoji || '🔢';
+        const lbl = document.createElement('span');
+        lbl.textContent = c.label || '';
+        const val = document.createElement('span');
+        val.className = 'pizarron-counter-val';
+        val.textContent = String(c.value ?? 0);
+        pill.append(em, lbl, val);
+        pizarronCountersRow.appendChild(pill);
+      });
+    } else {
+      pizarronCountersRow.style.display = 'none';
+    }
+  }
+
+  // Checklist
+  const checklist = Array.isArray(state.checklist) ? state.checklist : [];
+  if (pizarronChecklistBox) {
+    pizarronChecklistBox.innerHTML = '';
+    if (checklist.length > 0) {
+      pizarronChecklistBox.style.display = 'flex';
+      checklist.forEach(item => {
+        const row = document.createElement('div');
+        row.className = `pizarron-check-item${item.done ? ' done' : ''}`;
+        const icon = document.createElement('span');
+        icon.textContent = item.done ? '✅' : '⬜';
+        const txt = document.createElement('span');
+        txt.textContent = item.text || '';
+        row.append(icon, txt);
+        pizarronChecklistBox.appendChild(row);
+      });
+    } else {
+      pizarronChecklistBox.style.display = 'none';
+    }
+  }
+
+  // Canvas & stickers dentro de tarjeta (auto-colapsa si no hay dibujos/stickers)
+  const hasMedia = (state.strokes && state.strokes.length > 0) || (state.stickers && state.stickers.length > 0);
+  if (pizarronBoardCanvasWrap) {
+    pizarronBoardCanvasWrap.style.display = (state.displayMode !== 'transparent' && hasMedia) ? 'block' : 'none';
+  }
+
+  if (pizarronBoardStage) {
+    const hasWidgets = hasNote || counters.length > 0 || checklist.length > 0 || !!(state.timer && state.timer.active);
+    pizarronBoardStage.classList.toggle('empty-widgets', !hasWidgets);
+  }
+
+  renderPizarronCanvases(state);
+  renderPizarronStickers(state);
+
+  if (pizarronTimerTick) {
+    clearInterval(pizarronTimerTick);
+    pizarronTimerTick = null;
+  }
+  updatePizarronTimerDisplay();
+  if (state.timer && state.timer.active && !state.timer.paused) {
+    pizarronTimerTick = setInterval(updatePizarronTimerDisplay, 500);
+  }
+}
+
+function appendPizarronStroke(stroke) {
+  if (!currentPizarronState) return;
+  if (!Array.isArray(currentPizarronState.strokes)) currentPizarronState.strokes = [];
+  currentPizarronState.strokes.push(stroke);
+
+  if (currentPizarronState.displayMode === 'transparent' && pizarronTransparentCanvas) {
+    const ctx = pizarronTransparentCanvas.getContext('2d');
+    drawStrokeOnCanvas(ctx, stroke, pizarronTransparentCanvas.width, pizarronTransparentCanvas.height);
+  } else {
+    if (pizarronBoardCanvasWrap && pizarronBoardCanvasWrap.style.display === 'none') {
+      pizarronBoardCanvasWrap.style.display = 'block';
+    }
+    if (pizarronBoardCanvas) {
+      if (pizarronBoardCanvas.width !== 960) {
+        pizarronBoardCanvas.width = 960;
+        pizarronBoardCanvas.height = 540;
+      }
+      const ctx = pizarronBoardCanvas.getContext('2d');
+      drawStrokeOnCanvas(ctx, stroke, pizarronBoardCanvas.width, pizarronBoardCanvas.height);
+    }
+  }
+}
+
+function playPizarronSfx(soundType) {
+  if (!soundType) return;
+  if (soundType.endsWith('.mp3')) {
+    try {
+      const a = new Audio(`/music/${soundType}`);
+      a.volume = currentOverlayVolume;
+      a.play().catch(() => {});
+    } catch (_) {}
+    return;
+  }
+
+  try {
+    const ctx = getPinataAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(Math.max(0.15, currentOverlayVolume * 0.8), now);
+    gain.connect(ctx.destination);
+
+    if (soundType === 'bell') {
+      [880, 1318.5].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.08);
+        g.gain.setValueAtTime(0.6, now + i * 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.55);
+        osc.connect(g);
+        g.connect(gain);
+        osc.start(now + i * 0.08);
+        osc.stop(now + i * 0.08 + 0.6);
+      });
+    } else if (soundType === 'tada') {
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.07);
+        g.gain.setValueAtTime(0.55, now + i * 0.07);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.4);
+        osc.connect(g);
+        g.connect(gain);
+        osc.start(now + i * 0.07);
+        osc.stop(now + i * 0.07 + 0.45);
+      });
+    } else if (soundType === 'buzzer') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(155, now);
+      osc.frequency.linearRampToValueAtTime(110, now + 0.45);
+      g.gain.setValueAtTime(0.5, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      osc.connect(g);
+      g.connect(gain);
+      osc.start(now);
+      osc.stop(now + 0.52);
+    } else if (soundType === 'drumroll') {
+      for (let i = 0; i < 10; i++) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(140 + i * 6, now + i * 0.07);
+        g.gain.setValueAtTime(0.35, now + i * 0.07);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.06);
+        osc.connect(g);
+        g.connect(gain);
+        osc.start(now + i * 0.07);
+        osc.stop(now + i * 0.07 + 0.065);
+      }
+    } else if (soundType === 'alert') {
+      for (let i = 0; i < 3; i++) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(660, now + i * 0.18);
+        osc.frequency.setValueAtTime(880, now + i * 0.18 + 0.08);
+        g.gain.setValueAtTime(0.28, now + i * 0.18);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.18 + 0.16);
+        osc.connect(g);
+        g.connect(gain);
+        osc.start(now + i * 0.18);
+        osc.stop(now + i * 0.18 + 0.17);
+      }
+    } else if (soundType === 'pop') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+      g.gain.setValueAtTime(0.65, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(g);
+      g.connect(gain);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    }
+  } catch (_) {}
+}
+
+function handlePizarronEffect(data) {
+  if (!data) return;
+  if (data.sound) playPizarronSfx(data.sound);
+
+  if (data.effectType === 'confetti' && typeof confetti === 'function') {
+    confetti({
+      particleCount: 90,
+      spread: 95,
+      origin: { y: 0.6 },
+      colors: ['#9146ff', '#f43f5e', '#fbbf24', '#06b6d4', '#10b981']
+    });
+  }
+
+  if (data.effectType === 'shake') {
+    document.body.classList.remove('pizarron-shaking');
+    void document.body.offsetWidth;
+    document.body.classList.add('pizarron-shaking');
+    setTimeout(() => document.body.classList.remove('pizarron-shaking'), 650);
+  }
+
+  if (data.text || data.emoji) {
+    if (!pizarronReactionsLayer) return;
+    const pop = document.createElement('div');
+    pop.className = 'pizarron-reaction-pop';
+    pop.style.setProperty('--pop-color', data.color || '#9146ff');
+    pop.style.left = `${22 + Math.random() * 56}%`;
+    pop.style.top = `${22 + Math.random() * 50}%`;
+
+    if (data.emoji) {
+      const em = document.createElement('span');
+      em.className = 'pizarron-reaction-pop-emoji';
+      em.textContent = data.emoji;
+      pop.appendChild(em);
+    }
+    if (data.text) {
+      const tx = document.createElement('span');
+      tx.textContent = data.text;
+      pop.appendChild(tx);
+    }
+
+    pizarronReactionsLayer.appendChild(pop);
+    setTimeout(() => pop.remove(), 3900);
+  }
+}
+
+fetch('/api/overlay/pizarron')
+  .then(res => res.json())
+  .then(state => applyPizarronState(state))
+  .catch(() => {});
 
 connectSSE();
 

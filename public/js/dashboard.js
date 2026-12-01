@@ -3532,3 +3532,87 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 })();
 
+// ─── PIZARRÓN INTERACTIVO DE MODS (ACCESO Y CONTROL DESDE DASHBOARD) ─────────
+async function loadPizarronAccess() {
+  try {
+    const res = await authFetch('/api/dashboard/pizarron-access');
+    const data = await res.json();
+    if (!data.success) return;
+
+    const pinInp = document.getElementById('dash-piz-pin-input');
+    const invInp = document.getElementById('dash-piz-invite-url');
+    const badge = document.getElementById('dash-piz-status-badge');
+
+    if (pinInp) pinInp.value = data.modPin || '';
+    if (invInp) invInp.value = `${window.location.origin}${data.invitePath}`;
+    if (badge && data.state) {
+      if (data.state.visible) {
+        badge.textContent = '🟢 Visible en Stream';
+        badge.style.background = 'rgba(16, 185, 129, 0.2)';
+        badge.style.color = '#34d399';
+        badge.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+      } else {
+        badge.textContent = '⚪ Oculto en Stream';
+        badge.style.background = 'rgba(148, 163, 184, 0.2)';
+        badge.style.color = '#94a3b8';
+        badge.style.borderColor = 'rgba(148, 163, 184, 0.4)';
+      }
+    }
+  } catch (err) {
+    console.warn('Error cargando acceso del pizarrón:', err);
+  }
+}
+
+(function initDashboardPizarron() {
+  const btnSavePin = document.getElementById('btn-dash-piz-save-pin');
+  const btnCopyInvite = document.getElementById('btn-dash-piz-copy-invite');
+  const btnToggle = document.getElementById('btn-dash-piz-toggle');
+  const btnClear = document.getElementById('btn-dash-piz-clear');
+
+  btnSavePin?.addEventListener('click', async () => {
+    const pin = document.getElementById('dash-piz-pin-input')?.value?.trim();
+    if (!pin || pin.length < 4) {
+      return showToast('La clave debe tener al menos 4 caracteres', 'error');
+    }
+    const res = await authFetch('/api/dashboard/pizarron-pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ modPin: pin })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(data.message, 'success');
+      loadPizarronAccess();
+    } else {
+      showToast(data.error || 'Error guardando clave', 'error');
+    }
+  });
+
+  btnCopyInvite?.addEventListener('click', () => {
+    const url = document.getElementById('dash-piz-invite-url')?.value;
+    if (!url) return;
+    navigator.clipboard.writeText(url).then(() => {
+      showToast('🔗 Link privado para moderadores copiado', 'success');
+    }).catch(() => showToast('No se pudo copiar', 'error'));
+  });
+
+  btnToggle?.addEventListener('click', async () => {
+    const stRes = await authFetch('/api/pizarron/state');
+    const stData = await stRes.json();
+    const nextVis = !(stData.state && stData.state.visible);
+    await authFetch('/api/pizarron/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visible: nextVis })
+    });
+    showToast(nextVis ? '🎨 Pizarrón mostrado en OBS' : '🙈 Pizarrón ocultado de OBS', 'success');
+    loadPizarronAccess();
+  });
+
+  btnClear?.addEventListener('click', async () => {
+    await authFetch('/api/pizarron/clear-all', { method: 'POST' });
+    showToast('🧹 Contenido del Pizarrón limpiado', 'success');
+    loadPizarronAccess();
+  });
+})();
+
