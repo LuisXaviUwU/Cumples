@@ -154,6 +154,47 @@
     </div>
   </div>
 
+  <!-- Capa del Pizarrón Interactivo en Vivo (Moderadores & Streamer) -->
+  <div id="pizarron-layer" class="pizarron-layer" aria-hidden="true">
+    <!-- Modo Transparente (Pantalla completa 16:9 sobre el stream) -->
+    <div id="pizarron-transparent-stage" class="pizarron-transparent-stage">
+      <canvas id="pizarron-transparent-canvas" class="pizarron-transparent-canvas"></canvas>
+      <div id="pizarron-transparent-stickers" class="pizarron-stickers-layer"></div>
+    </div>
+
+    <!-- Modo Pizarrón Enmarcado (Tarjeta / Pizarra posicionable) -->
+    <div id="pizarron-board-stage" class="pizarron-board-stage theme-neon-twitch">
+      <div class="pizarron-board-header">
+        <div class="pizarron-board-title" id="pizarron-board-title">📌 Pizarrón del Stream</div>
+        <div class="pizarron-timer-pill" id="pizarron-timer-pill" style="display: none;">
+          <span id="pizarron-timer-label">⏱️</span>
+          <strong id="pizarron-timer-clock">05:00</strong>
+        </div>
+      </div>
+
+      <!-- Nota fijada / Anuncio -->
+      <div class="pizarron-note-box" id="pizarron-note-box" style="display: none;">
+        <div class="pizarron-note-title" id="pizarron-note-title"></div>
+        <div class="pizarron-note-text" id="pizarron-note-text"></div>
+      </div>
+
+      <!-- Contadores en vivo -->
+      <div class="pizarron-counters-row" id="pizarron-counters-row" style="display: none;"></div>
+
+      <!-- Lista de retos / Checklist -->
+      <div class="pizarron-checklist-box" id="pizarron-checklist-box" style="display: none;"></div>
+
+      <!-- Lienzo 16:9 de dibujo libre + stickers (se muestra cuando hay trazos o stickers) -->
+      <div class="pizarron-canvas-wrap" id="pizarron-board-canvas-wrap" style="display: none;">
+        <canvas id="pizarron-board-canvas" class="pizarron-board-canvas"></canvas>
+        <div id="pizarron-board-stickers" class="pizarron-stickers-layer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Capa de Reacciones Rápidas / Efectos Efímeros del Pizarrón -->
+  <div id="pizarron-reactions-layer" class="pizarron-reactions-layer"></div>
+
   <!-- Estado de conexión (oculto para que nunca salga en directo) -->
   <div id="debug-status" class="obs-debug-status" style="display: none !important;"></div>
 

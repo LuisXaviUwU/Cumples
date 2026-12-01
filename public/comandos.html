@@ -702,6 +702,26 @@
         aliases: ['!hbpruebas', '!hbsilencio'],
         example: '!silencio on  ·  !silencio off',
         explanation: 'Perfecto para hacer pruebas sin generar spam en el chat.'
+      },
+      {
+        cmd: '!pizarron [texto|on|off|limpiar]',
+        cat: 'mod',
+        role: 'mod',
+        roleText: '🛡️ Streamer & Mods',
+        desc: 'Muestra, oculta o fija una nota rápida directamente en el Pizarrón en vivo sobre el overlay de OBS (/pizarron).',
+        aliases: ['!pizarra', '!nota'],
+        example: '!nota ¡Reto: ganar sin curarse!  ·  !pizarron off',
+        explanation: 'Ideal para que los mods pongan avisos o retos al instante desde el chat.'
+      },
+      {
+        cmd: '!muertes [+1|-1|reset]',
+        cat: 'mod',
+        role: 'mod',
+        roleText: '🛡️ Streamer & Mods',
+        desc: 'Suma, resta o reinicia el contador en vivo en el Pizarrón (también admite !contador <nombre> +1).',
+        aliases: ['!contador'],
+        example: '!muertes +1  ·  !contador wins +1  ·  !muertes reset',
+        explanation: 'Actualiza marcadores en pantalla en tiempo real.'
       }
     ];
 
