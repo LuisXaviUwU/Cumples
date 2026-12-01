@@ -90,6 +90,11 @@
             ✨ Transparente
           </button>
         </div>
+
+        <button type="button" id="btn-toggle-draft-mode" class="piz-draft-toggle-btn" title="Prepara cambios en vista previa sin mostrarlos en OBS hasta publicar">
+          <span>📝</span>
+          <span id="piz-draft-btn-label">Modo Borrador: OFF</span>
+        </button>
       </div>
 
       <div class="piz-topbar-actions">
@@ -110,6 +115,21 @@
 
       <!-- COLUMNA IZQUIERDA: LIENZO INTERACTIVO 16:9 -->
       <section class="piz-canvas-section">
+        <!-- Banner de Modo Borrador (Pre-Stream) -->
+        <div id="piz-draft-banner" class="piz-draft-banner" style="display: none;">
+          <div class="piz-draft-banner-info">
+            <span>📝</span>
+            <div>
+              <strong>VISTA PREVIA (MODO BORRADOR)</strong>
+              <p>Lo que dibujes o pongas aquí <strong>NO se ve en OBS</strong> hasta que pulses Publicar.</p>
+            </div>
+          </div>
+          <div class="piz-draft-banner-actions">
+            <button type="button" id="btn-discard-draft" class="piz-btn-sm warn">↩️ Descartar</button>
+            <button type="button" id="btn-publish-draft" class="piz-btn-publish">🚀 Publicar al Stream</button>
+          </div>
+        </div>
+
         <!-- Barra de Herramientas de Dibujo -->
         <div class="piz-draw-toolbar">
           <div class="piz-tool-group" role="group" aria-label="Herramientas de dibujo">
@@ -358,16 +378,53 @@
                 <button type="button" class="piz-stk-emoji-btn" data-emoji="🚨">🚨</button>
               </div>
 
-              <div style="margin-top:10px; display:flex; flex-direction:column; gap:6px;">
-                <input type="url" id="piz-img-url" class="piz-input" placeholder="URL de imagen o GIF (https://...)">
-                <div class="piz-input-row">
-                  <input type="text" id="piz-img-label" class="piz-input" placeholder="Etiqueta opcional (ej: Meme)" maxlength="50">
-                  <button type="button" id="btn-add-img-sticker" class="piz-btn-accent">Poner</button>
+              <div class="piz-img-studio-box">
+                <div class="piz-label-row" style="margin-bottom:6px;">
+                  <span class="piz-label" style="margin:0;">🖼️ Previsualizar Imagen / GIF antes del Stream</span>
+                  <label class="piz-upload-chip" for="piz-img-file" title="Subir archivo desde tu PC">
+                    📁 Subir
+                    <input type="file" id="piz-img-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+                  </label>
+                </div>
+                <p class="piz-help-text">Pega cualquier URL (PNG, JPG, GIF, Tenor, Giphy, Wikia) o presiona <strong>Ctrl+V</strong> con una imagen copiada.</p>
+
+                <input type="url" id="piz-img-url" class="piz-input" placeholder="https://... (o pega con Ctrl+V)">
+
+                <!-- Caja de Previsualización Pre-Stream -->
+                <div id="piz-img-preview-box" class="piz-img-preview-box">
+                  <div id="piz-img-preview-empty" class="piz-img-preview-empty">
+                    <span>👀</span>
+                    <span>Aquí verás la imagen antes de que salga en el directo</span>
+                  </div>
+                  <img id="piz-img-preview-el" class="piz-img-preview-el" alt="Vista previa" referrerpolicy="no-referrer" style="display:none;">
+                </div>
+                <div id="piz-img-preview-status" class="piz-img-preview-status">Esperando imagen o URL...</div>
+
+                <div class="piz-slider-item" style="margin-top:6px;">
+                  <div class="piz-label-row"><span>Tamaño inicial</span><strong id="val-img-scale">100%</strong></div>
+                  <input type="range" id="piz-img-scale" min="40" max="220" step="10" value="100" class="piz-range">
+                </div>
+
+                <input type="text" id="piz-img-label" class="piz-input" placeholder="Etiqueta opcional (ej: Meme)" maxlength="50" style="margin-top:6px;">
+
+                <div class="piz-img-actions-row">
+                  <button type="button" id="btn-stage-img" class="piz-btn-sm" disabled title="Guardar en bandeja oculta para lanzarla después">
+                    🗂️ Guardar en Bandeja
+                  </button>
+                  <button type="button" id="btn-add-img-sticker" class="piz-btn-accent" disabled style="flex:1;">
+                    🚀 Poner en el Pizarrón
+                  </button>
                 </div>
               </div>
 
+              <!-- Bandeja de Imágenes Pre-cargadas (No visibles en stream aún) -->
+              <div class="piz-staged-section" style="margin-top:10px;">
+                <span class="piz-label" style="margin-bottom:6px;">🗂️ Bandeja Pre-Stream (Ocultas hasta lanzar)</span>
+                <div id="piz-staged-list" class="piz-staged-list"></div>
+              </div>
+
               <button type="button" id="btn-clear-stickers" class="piz-btn-sm warn" style="margin-top:10px; width:100%;">
-                🗑️ Quitar Todos los Stickers
+                🗑️ Quitar Todos los Stickers del Lienzo
               </button>
             </div>
           </div>
