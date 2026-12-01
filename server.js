@@ -167,8 +167,8 @@ async function loadInitialSettings() {
 
 // ─── Middleware ─────────────────────────────────────────────────────────────
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '8mb' }));
+app.use(express.urlencoded({ extended: true, limit: '8mb' }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -2771,6 +2771,194 @@ app.post('/api/pizarron/effect', authenticateBoard, (req, res) => {
 app.post('/api/pizarron/clear-all', authenticateBoard, (req, res) => {
     const state = pizarronManager.clearAllContent(req.boardEditor);
     res.json({ success: true, state });
+});
+
+app.post('/api/pizarron/publish', authenticateBoard, (req, res) => {
+    const state = pizarronManager.publishFullState(req.body?.state, req.boardEditor);
+    res.json({ success: true, state });
+});
+
+app.post('/api/pizarron/media/upload', authenticateBoard, (req, res) => {
+    try {
+        const dataUrl = String(req.body?.dataUrl || '');
+        const match = dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|gif|webp));base64,([A-Za-z0-9+/=]+)$/i);
+        if (!match) {
+            return res.status(400).json({ success: false, error: 'Formato de imagen no soportado (usa PNG, JPG, GIF o WebP).' });
+        }
+        const mimeType = match[1].toLowerCase();
+        const buffer = Buffer.from(match[2], 'base64');
+        if (buffer.length > 5 * 1024 * 1024) {
+            return res.status(400).json({ success: false, error: 'La imagen supera el límite de 5 MB.' });
+        }
+        const url = pizarronManager.saveMedia(buffer, mimeType);
+        if (!url) {
+            return res.status(400).json({ success: false, error: 'No se pudo procesar la imagen.' });
+        }
+        res.json({ success: true, url });
+    } catch (err) {
+        res.status(500).json({ success: false, error: 'Error subiendo imagen' });
+    }
+});
+
+app.get('/api/pizarron/media/:id', (req, res) => {
+    const item = pizarronManager.getMedia(req.params.id);
+    if (!item) return res.status(404).send('Imagen no encontrada');
+    res.setHeader('Content-Type', item.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(item.buffer);
+});
+
+// Proxy inteligente + resolvedor de imágenes/GIFs (Tenor, Giphy, Imgur, Wikia/Fandom, etc.)
+const dns = require('dns').promises;
+const net = require('net');
+const http = require('http');
+
+function isPrivateIp(ip) {
+    if (!ip) return true;
+    if (net.isIPv4(ip)) {
+        const [a, b] = ip.split('.').map(Number);
+        if (a === 10 || a === 127 || a === 0) return true;
+        if (a === 169 && b === 254) return true;
+        if (a === 172 && b >= 16 && b <= 31) return true;
+        if (a === 192 && b === 168) return true;
+        if (a === 100 && b >= 64 && b <= 127) return true;
+        return false;
+    }
+    const lower = ip.toLowerCase();
+    if (lower === '::1' || lower === '::' || lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80')) {
+        return true;
+    }
+    if (lower.startsWith('::ffff:')) {
+        return isPrivateIp(lower.slice(7));
+    }
+    return false;
+}
+
+async function validateExternalUrl(rawUrl) {
+    let parsed;
+    try {
+        parsed = new URL(rawUrl);
+    } catch {
+        return null;
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+        return null;
+    }
+    if (net.isIP(host)) {
+        return isPrivateIp(host) ? null : parsed;
+    }
+    try {
+        const records = await dns.lookup(host, { all: true });
+        if (!records || records.length === 0) return null;
+        for (const r of records) {
+            if (isPrivateIp(r.address)) return null;
+        }
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+function fetchUrlBuffer(targetUrl, redirectsLeft = 4) {
+    return new Promise(async (resolve, reject) => {
+        const valid = await validateExternalUrl(targetUrl);
+        if (!valid) return reject(new Error('URL no permitida o inválida'));
+
+        const client = valid.protocol === 'https:' ? https : http;
+        const req = client.get(valid.href, {
+            timeout: 8000,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+                'Accept': 'image/avif,image/webp,image/apng,image/gif,image/*,text/html;q=0.8,*/*;q=0.5'
+            }
+        }, (res) => {
+            if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+                res.resume();
+                if (redirectsLeft <= 0) return reject(new Error('Demasiadas redirecciones'));
+                const nextUrl = new URL(res.headers.location, valid.href).href;
+                return fetchUrlBuffer(nextUrl, redirectsLeft - 1).then(resolve).catch(reject);
+            }
+            if (res.statusCode < 200 || res.statusCode >= 300) {
+                res.resume();
+                return reject(new Error(`HTTP ${res.statusCode}`));
+            }
+            const chunks = [];
+            let total = 0;
+            const maxBytes = 8 * 1024 * 1024;
+            res.on('data', (chunk) => {
+                total += chunk.length;
+                if (total > maxBytes) {
+                    req.destroy();
+                    return reject(new Error('Archivo demasiado grande (>8MB)'));
+                }
+                chunks.push(chunk);
+            });
+            res.on('end', () => {
+                resolve({
+                    contentType: (res.headers['content-type'] || '').split(';')[0].trim().toLowerCase(),
+                    buffer: Buffer.concat(chunks),
+                    finalUrl: valid.href
+                });
+            });
+        });
+        req.on('error', reject);
+        req.on('timeout', () => {
+            req.destroy();
+            reject(new Error('Tiempo de espera agotado'));
+        });
+    });
+}
+
+function extractImageFromHtml(html, baseUrl) {
+    const patterns = [
+        /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+        /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+        /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+        /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
+        /"contentUrl"\s*:\s*"(https?:\/\/[^"]+\.(?:gif|webp|png|jpe?g)[^"]*)"/i
+    ];
+    for (const rx of patterns) {
+        const m = html.match(rx);
+        if (m && m[1]) {
+            try {
+                const decoded = m[1].replace(/&amp;/g, '&');
+                return new URL(decoded, baseUrl).href;
+            } catch {}
+        }
+    }
+    return null;
+}
+
+app.get('/api/pizarron/image-proxy', async (req, res) => {
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl) return res.status(400).send('Falta parámetro url');
+
+    try {
+        let result = await fetchUrlBuffer(rawUrl);
+
+        // Si el enlace era una página HTML (Tenor, Giphy, Imgur, etc.), extraer og:image/GIF real
+        if (result.contentType.includes('text/html')) {
+            const html = result.buffer.toString('utf8').slice(0, 200_000);
+            const extractedUrl = extractImageFromHtml(html, result.finalUrl);
+            if (!extractedUrl) {
+                return res.status(422).send('La URL no apunta a una imagen o GIF válido');
+            }
+            result = await fetchUrlBuffer(extractedUrl);
+        }
+
+        if (!result.contentType.startsWith('image/') || result.contentType === 'image/svg+xml') {
+            return res.status(415).send('El recurso no es una imagen compatible (PNG, JPG, GIF, WebP)');
+        }
+
+        res.setHeader('Content-Type', result.contentType);
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.send(result.buffer);
+    } catch (err) {
+        res.status(502).send(`No se pudo cargar la imagen: ${err.message}`);
+    }
 });
 
 // Gestión de clave de moderadores desde el Dashboard de Streamer

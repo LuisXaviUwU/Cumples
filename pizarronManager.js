@@ -27,11 +27,11 @@ function clamp(val, min, max, fallback) {
 function sanitizeImageSrc(src) {
     if (!src || typeof src !== 'string') return '';
     const trimmed = src.trim();
-    if (trimmed.startsWith('/img/') && !trimmed.includes('..')) {
+    if ((trimmed.startsWith('/img/') || trimmed.startsWith('/api/pizarron/media/')) && !trimmed.includes('..')) {
         return trimmed;
     }
     if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
-        return trimmed.slice(0, 500);
+        return trimmed.slice(0, 2048);
     }
     return '';
 }
@@ -42,6 +42,7 @@ class PizarronManager {
         this.saveSettingsFn = null;
         this.modSseClients = new Set();
         this.saveTimer = null;
+        this.mediaStore = new Map(); // id -> { buffer, mimeType, createdAt }
 
         this.state = this.createDefaultState();
         this.modPin = process.env.MOD_BOARD_PIN || 'yocapimod';
@@ -523,6 +524,37 @@ class PizarronManager {
         this.state.timer.pausedRemainingSec = 0;
         this.broadcastState(editor);
         return this.getPublicState();
+    }
+
+    // ─── Publicar Borrador Completo (Staging -> Live) ────────────────────────
+    publishFullState(draftState, editor = '') {
+        if (!draftState || typeof draftState !== 'object') return this.getPublicState();
+        this.hydrateState(draftState);
+        this.broadcastState(editor);
+        return this.getPublicState();
+    }
+
+    // ─── Almacén Temporal de Imágenes/GIFs Subidos o Pegados ─────────────────
+    saveMedia(buffer, mimeType = 'image/png') {
+        if (!Buffer.isBuffer(buffer) || buffer.length === 0) return null;
+        const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp'];
+        const cleanMime = String(mimeType || '').toLowerCase().split(';')[0].trim();
+        if (!allowed.includes(cleanMime)) return null;
+
+        const id = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        this.mediaStore.set(id, { buffer, mimeType: cleanMime, createdAt: Date.now() });
+
+        // LRU cap at 30 items
+        while (this.mediaStore.size > 30) {
+            const oldestKey = this.mediaStore.keys().next().value;
+            this.mediaStore.delete(oldestKey);
+        }
+        return `/api/pizarron/media/${id}`;
+    }
+
+    getMedia(id) {
+        if (!id || typeof id !== 'string') return null;
+        return this.mediaStore.get(id.trim()) || null;
     }
 }
 
