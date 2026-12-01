@@ -4,9 +4,21 @@
 
 (function () {
   let boardState = null;
+  let lastServerState = null;
+  let draftMode = false;
   let authRole = null;
   let editorNick = 'Moderador';
   let eventSource = null;
+
+  // Estado del previsualizador de imagen antes del stream
+  let previewVerifiedSrc = '';
+  let stagedImages = [];
+  try {
+    stagedImages = JSON.parse(localStorage.getItem('yocapi_piz_staged_media') || '[]');
+    if (!Array.isArray(stagedImages)) stagedImages = [];
+  } catch {
+    stagedImages = [];
+  }
 
   // Herramienta activa de dibujo
   let activeTool = 'pen';
@@ -69,7 +81,117 @@
     }, 3000);
   }
 
+  function applyDraftMutation(url, body = {}) {
+    if (!boardState) return { success: false };
+    const s = boardState;
+
+    if (url === '/api/pizarron/config') {
+      if (typeof body.visible === 'boolean') s.visible = body.visible;
+      if (body.displayMode) s.displayMode = body.displayMode;
+      if (body.theme) s.theme = body.theme;
+      if (typeof body.title === 'string') s.title = body.title.slice(0, 60);
+      if (body.position) s.position = { ...(s.position || {}), ...body.position };
+      syncUIWithState(s);
+      return { success: true, state: s };
+    }
+    if (url === '/api/pizarron/stroke') {
+      if (body.action === 'undo') {
+        s.strokes = (s.strokes || []).slice(0, -1);
+      } else if (body.action === 'clear') {
+        s.strokes = [];
+      } else if (body.stroke) {
+        const st = { ...body.stroke, id: `draft_st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` };
+        s.strokes = [...(s.strokes || []), st];
+        syncUIWithState(s);
+        return { success: true, stroke: st };
+      }
+      syncUIWithState(s);
+      return { success: true, state: s };
+    }
+    if (url === '/api/pizarron/stickers') {
+      if (body.action === 'clear') {
+        s.stickers = [];
+      } else if (body.action === 'remove') {
+        s.stickers = (s.stickers || []).filter(k => k.id !== body.id);
+      } else if (body.action === 'update') {
+        const t = (s.stickers || []).find(k => k.id === body.id);
+        if (t) Object.assign(t, body);
+      } else {
+        const content = body.kind === 'emoji' ? body.content : (body.src || body.content);
+        const stk = {
+          id: `draft_stk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          kind: body.kind || 'image',
+          content,
+          label: body.label || '',
+          x: body.x ?? 0.5,
+          y: body.y ?? 0.5,
+          scale: body.scale ?? 1,
+          rotation: body.rotation ?? 0
+        };
+        s.stickers = [...(s.stickers || []), stk];
+      }
+      syncUIWithState(s);
+      return { success: true, state: s };
+    }
+    if (url === '/api/pizarron/note') {
+      s.note = { ...(s.note || {}), ...body };
+      syncUIWithState(s);
+      return { success: true, state: s };
+    }
+    if (url === '/api/pizarron/counters') {
+      s.counters = s.counters || [];
+      if (body.action === 'add') {
+        s.counters.push({
+          id: `draft_cnt_${Date.now()}`,
+          emoji: body.emoji || '🔢',
+          label: body.label || 'Contador',
+          value: body.value || 0
+        });
+      } else if (body.action === 'remove') {
+        s.counters = s.counters.filter(c => c.id !== body.id);
+      } else if (body.action === 'update') {
+        const c = s.counters.find(x => x.id === body.id);
+        if (c) {
+          if (typeof body.delta === 'number') c.value += body.delta;
+          else if (body.value !== undefined) c.value = body.value;
+        }
+      }
+      syncUIWithState(s);
+      return { success: true, state: s };
+    }
+    if (url === '/api/pizarron/checklist') {
+      s.checklist = s.checklist || [];
+      if (body.action === 'add') {
+        s.checklist.push({ id: `draft_chk_${Date.now()}`, text: body.text, done: false });
+      } else if (body.action === 'toggle') {
+        const it = s.checklist.find(x => x.id === body.id);
+        if (it) it.done = typeof body.done === 'boolean' ? body.done : !it.done;
+      } else if (body.action === 'remove') {
+        s.checklist = s.checklist.filter(x => x.id !== body.id);
+      } else if (body.action === 'clear_done') {
+        s.checklist = s.checklist.filter(x => !x.done);
+      }
+      syncUIWithState(s);
+      return { success: true, state: s };
+    }
+    if (url === '/api/pizarron/clear-all') {
+      s.strokes = [];
+      s.stickers = [];
+      s.note = { ...(s.note || {}), enabled: false, text: '' };
+      s.counters = [];
+      s.checklist = [];
+      syncUIWithState(s);
+      return { success: true, state: s };
+    }
+    return null;
+  }
+
   async function apiPost(url, body = {}) {
+    if (draftMode && !['/api/pizarron/effect', '/api/pizarron/publish', '/api/pizarron/media/upload'].includes(url)) {
+      const handled = applyDraftMutation(url, body);
+      if (handled) return handled;
+    }
+
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -88,8 +210,12 @@
   function sanitizeImgSrc(src) {
     if (!src || typeof src !== 'string') return '';
     const trimmed = src.trim();
-    if (trimmed.startsWith('/img/') && !trimmed.includes('..')) return trimmed;
-    if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
+    if ((trimmed.startsWith('/img/') || trimmed.startsWith('/api/pizarron/media/')) && !trimmed.includes('..')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+      return `/api/pizarron/image-proxy?url=${encodeURIComponent(trimmed)}`;
+    }
     return '';
   }
 
@@ -184,15 +310,25 @@
         if (data.type === 'ping') return;
         if (data.type === 'pizarron_connected') {
           updateObsBadge(data.activeOverlayCount || 0);
-          if (data.state) syncUIWithState(data.state);
+          if (data.state) {
+            lastServerState = JSON.parse(JSON.stringify(data.state));
+            if (!draftMode) syncUIWithState(data.state);
+          }
           return;
         }
         if (data.type === 'pizarron_state' && data.state) {
-          syncUIWithState(data.state);
+          lastServerState = JSON.parse(JSON.stringify(data.state));
+          if (!draftMode) syncUIWithState(data.state);
           return;
         }
         if (data.type === 'pizarron_stroke_add' && data.stroke) {
-          if (boardState) {
+          if (lastServerState) {
+            if (!Array.isArray(lastServerState.strokes)) lastServerState.strokes = [];
+            if (!lastServerState.strokes.some(s => s.id === data.stroke.id)) {
+              lastServerState.strokes.push(data.stroke);
+            }
+          }
+          if (!draftMode && boardState) {
             if (!Array.isArray(boardState.strokes)) boardState.strokes = [];
             if (!boardState.strokes.some(s => s.id === data.stroke.id)) {
               boardState.strokes.push(data.stroke);
@@ -538,8 +674,12 @@
         const safe = sanitizeImgSrc(stk.content);
         if (safe) {
           const img = document.createElement('img');
+          img.referrerPolicy = 'no-referrer';
           img.src = safe;
           img.alt = stk.label || 'Sticker';
+          img.onerror = () => {
+            img.alt = '⚠️ Error de carga';
+          };
           item.appendChild(img);
         }
       } else {
@@ -998,28 +1138,271 @@
     });
   });
 
-  document.getElementById('btn-add-img-sticker')?.addEventListener('click', async () => {
-    const urlInp = document.getElementById('piz-img-url');
-    const lblInp = document.getElementById('piz-img-label');
-    const src = urlInp.value.trim();
-    if (!src.startsWith('http://') && !src.startsWith('https://')) {
-      return showToast('Ingresa una URL válida (https://...)', '⚠️');
+  // ─── Previsualización y Bandeja Pre-Stream de Imágenes / GIFs ──────────
+  const imgUrlInput = document.getElementById('piz-img-url');
+  const imgFileInput = document.getElementById('piz-img-file');
+  const imgPreviewEl = document.getElementById('piz-img-preview-el');
+  const imgPreviewEmpty = document.getElementById('piz-img-preview-empty');
+  const imgPreviewStatus = document.getElementById('piz-img-preview-status');
+  const imgScaleRange = document.getElementById('piz-img-scale');
+  const imgScaleVal = document.getElementById('val-img-scale');
+  const imgLabelInput = document.getElementById('piz-img-label');
+  const btnStageImg = document.getElementById('btn-stage-img');
+  const btnAddImgSticker = document.getElementById('btn-add-img-sticker');
+  const stagedListEl = document.getElementById('piz-staged-list');
+
+  function setPreviewState(statusText, type = 'idle') {
+    if (!imgPreviewStatus) return;
+    imgPreviewStatus.textContent = statusText;
+    imgPreviewStatus.className = `piz-img-preview-status${type === 'ok' ? ' ok' : (type === 'err' ? ' err' : '')}`;
+  }
+
+  function loadPreviewImage(rawSource) {
+    const trimmed = String(rawSource || '').trim();
+    previewVerifiedSrc = '';
+    if (btnStageImg) btnStageImg.disabled = true;
+    if (btnAddImgSticker) btnAddImgSticker.disabled = true;
+
+    if (!trimmed) {
+      if (imgPreviewEl) {
+        imgPreviewEl.style.display = 'none';
+        imgPreviewEl.removeAttribute('src');
+      }
+      if (imgPreviewEmpty) imgPreviewEmpty.style.display = 'flex';
+      setPreviewState('Esperando imagen o URL...', 'idle');
+      return;
     }
+
+    const displaySrc = sanitizeImgSrc(trimmed);
+    if (!displaySrc) {
+      if (imgPreviewEl) imgPreviewEl.style.display = 'none';
+      if (imgPreviewEmpty) imgPreviewEmpty.style.display = 'flex';
+      setPreviewState('❌ URL inválida. Debe iniciar con http:// o https://', 'err');
+      return;
+    }
+
+    setPreviewState('⏳ Cargando vista previa antes del stream...', 'idle');
+    if (imgPreviewEmpty) imgPreviewEmpty.style.display = 'none';
+    if (imgPreviewEl) {
+      imgPreviewEl.style.display = 'block';
+      imgPreviewEl.onload = () => {
+        previewVerifiedSrc = trimmed;
+        if (btnStageImg) btnStageImg.disabled = false;
+        if (btnAddImgSticker) btnAddImgSticker.disabled = false;
+        setPreviewState(`✅ Lista (${imgPreviewEl.naturalWidth}×${imgPreviewEl.naturalHeight}) — aún NO se ve en stream`, 'ok');
+      };
+      imgPreviewEl.onerror = () => {
+        previewVerifiedSrc = '';
+        imgPreviewEl.style.display = 'none';
+        if (imgPreviewEmpty) imgPreviewEmpty.style.display = 'flex';
+        setPreviewState('❌ No se pudo cargar esta imagen/GIF (enlace caído o bloqueado)', 'err');
+      };
+      imgPreviewEl.src = displaySrc;
+    }
+  }
+
+  let imgPreviewDebounce = null;
+  imgUrlInput?.addEventListener('input', () => {
+    if (imgPreviewDebounce) clearTimeout(imgPreviewDebounce);
+    imgPreviewDebounce = setTimeout(() => {
+      loadPreviewImage(imgUrlInput.value);
+    }, 350);
+  });
+
+  imgScaleRange?.addEventListener('input', () => {
+    if (imgScaleVal) imgScaleVal.textContent = `${imgScaleRange.value}%`;
+  });
+
+  async function uploadLocalImageFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    if (file.size > 5 * 1024 * 1024) {
+      return showToast('La imagen supera el límite de 5 MB', '⚠️');
+    }
+    setPreviewState('⏳ Subiendo imagen para vista previa...', 'idle');
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await apiPost('/api/pizarron/media/upload', { dataUrl: reader.result });
+        if (res.success && res.url) {
+          if (imgUrlInput) imgUrlInput.value = res.url;
+          loadPreviewImage(res.url);
+          showToast('Imagen cargada en vista previa', '🖼️');
+        } else {
+          setPreviewState(`❌ ${res.error || 'Error subiendo imagen'}`, 'err');
+        }
+      } catch {
+        setPreviewState('❌ Error de red al subir imagen', 'err');
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  imgFileInput?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) uploadLocalImageFile(file);
+    imgFileInput.value = '';
+  });
+
+  // Pegar imagen directa con Ctrl+V desde portapapeles
+  document.addEventListener('paste', (e) => {
+    if (studioEl.style.display === 'none') return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          // Cambiar a la pestaña de Stickers/Imágenes automáticamente
+          document.querySelector('.piz-dock-tab[data-dock="media"]')?.click();
+          uploadLocalImageFile(file);
+          break;
+        }
+      }
+    }
+  });
+
+  function saveStagedImages() {
+    try {
+      localStorage.setItem('yocapi_piz_staged_media', JSON.stringify(stagedImages.slice(0, 15)));
+    } catch (_) {}
+  }
+
+  function renderStagedList() {
+    if (!stagedListEl) return;
+    stagedListEl.innerHTML = '';
+    if (stagedImages.length === 0) {
+      stagedListEl.innerHTML = '<p style="font-size:0.74rem; color:var(--text-muted); text-align:center; padding:6px;">Sin imágenes guardadas. Previsualiza una arriba y guárdala aquí.</p>';
+      return;
+    }
+
+    stagedImages.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'piz-staged-card';
+
+      const thumb = document.createElement('img');
+      thumb.className = 'piz-staged-thumb';
+      thumb.referrerPolicy = 'no-referrer';
+      thumb.src = sanitizeImgSrc(item.src);
+      thumb.alt = item.label || 'Preview';
+
+      const meta = document.createElement('div');
+      meta.className = 'piz-staged-meta';
+      meta.textContent = item.label || 'Imagen lista';
+
+      const btnLaunch = document.createElement('button');
+      btnLaunch.type = 'button';
+      btnLaunch.className = 'piz-btn-accent';
+      btnLaunch.style.padding = '5px 9px';
+      btnLaunch.style.fontSize = '0.72rem';
+      btnLaunch.textContent = '🚀 Poner';
+      btnLaunch.onclick = async () => {
+        await apiPost('/api/pizarron/stickers', {
+          kind: 'image',
+          src: item.src,
+          label: item.label || '',
+          x: 0.5,
+          y: 0.5,
+          scale: item.scale || 1
+        });
+        showToast('Imagen enviada al pizarrón', '🖼️');
+      };
+
+      const btnDel = document.createElement('button');
+      btnDel.type = 'button';
+      btnDel.className = 'piz-btn-sm warn';
+      btnDel.textContent = '✕';
+      btnDel.onclick = () => {
+        stagedImages.splice(idx, 1);
+        saveStagedImages();
+        renderStagedList();
+      };
+
+      card.append(thumb, meta, btnLaunch, btnDel);
+      stagedListEl.appendChild(card);
+    });
+  }
+
+  btnStageImg?.addEventListener('click', () => {
+    if (!previewVerifiedSrc) return;
+    const scale = (parseInt(imgScaleRange?.value || '100', 10) || 100) / 100;
+    const label = (imgLabelInput?.value || '').trim();
+    stagedImages.unshift({ src: previewVerifiedSrc, label, scale });
+    stagedImages = stagedImages.slice(0, 15);
+    saveStagedImages();
+    renderStagedList();
+    if (imgUrlInput) imgUrlInput.value = '';
+    if (imgLabelInput) imgLabelInput.value = '';
+    loadPreviewImage('');
+    showToast('Guardada en Bandeja Pre-Stream', '🗂️');
+  });
+
+  btnAddImgSticker?.addEventListener('click', async () => {
+    if (!previewVerifiedSrc) return;
+    const scale = (parseInt(imgScaleRange?.value || '100', 10) || 100) / 100;
+    const label = (imgLabelInput?.value || '').trim();
     const res = await apiPost('/api/pizarron/stickers', {
       kind: 'image',
-      src,
-      label: lblInp.value.trim(),
+      src: previewVerifiedSrc,
+      label,
       x: 0.5,
       y: 0.5,
-      scale: 1.1
+      scale
     });
     if (res.success) {
-      urlInp.value = '';
-      lblInp.value = '';
-      showToast('Imagen añadida al pizarrón', '🖼️');
+      if (imgUrlInput) imgUrlInput.value = '';
+      if (imgLabelInput) imgLabelInput.value = '';
+      loadPreviewImage('');
+      showToast(draftMode ? 'Imagen agregada al borrador' : 'Imagen añadida al pizarrón', '🖼️');
     } else {
       showToast(res.error || 'No se pudo agregar imagen', '⚠️');
     }
+  });
+
+  renderStagedList();
+
+  // ─── Modo Borrador (Pre-Stream) vs En Vivo ────────────────────────────
+  const btnToggleDraft = document.getElementById('btn-toggle-draft-mode');
+  const draftBtnLabel = document.getElementById('piz-draft-btn-label');
+  const draftBanner = document.getElementById('piz-draft-banner');
+  const btnPublishDraft = document.getElementById('btn-publish-draft');
+  const btnDiscardDraft = document.getElementById('btn-discard-draft');
+
+  function setDraftMode(enabled) {
+    draftMode = !!enabled;
+    btnToggleDraft?.classList.toggle('active', draftMode);
+    if (draftBtnLabel) draftBtnLabel.textContent = draftMode ? 'Modo Borrador: ON' : 'Modo Borrador: OFF';
+    if (draftBanner) draftBanner.style.display = draftMode ? 'flex' : 'none';
+  }
+
+  btnToggleDraft?.addEventListener('click', () => {
+    if (!draftMode) {
+      if (boardState) lastServerState = JSON.parse(JSON.stringify(boardState));
+      setDraftMode(true);
+      showToast('Modo Borrador activado: edita sin afectar OBS hasta publicar', '📝');
+    } else {
+      setDraftMode(false);
+      if (lastServerState) syncUIWithState(JSON.parse(JSON.stringify(lastServerState)));
+      showToast('Modo En Vivo activado', '⚡');
+    }
+  });
+
+  btnPublishDraft?.addEventListener('click', async () => {
+    if (!boardState) return;
+    const res = await apiPost('/api/pizarron/publish', { state: boardState });
+    if (res.success && res.state) {
+      lastServerState = JSON.parse(JSON.stringify(res.state));
+      setDraftMode(false);
+      syncUIWithState(res.state);
+      showToast('¡Cambios publicados en el stream de OBS!', '🚀');
+    }
+  });
+
+  btnDiscardDraft?.addEventListener('click', () => {
+    setDraftMode(false);
+    if (lastServerState) {
+      syncUIWithState(JSON.parse(JSON.stringify(lastServerState)));
+    }
+    showToast('Borrador descartado', '↩️');
   });
 
   document.getElementById('btn-clear-stickers')?.addEventListener('click', () => {

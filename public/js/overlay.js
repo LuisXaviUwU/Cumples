@@ -1088,8 +1088,12 @@ let pizarronTimerTick = null;
 function sanitizeOverlayImgSrc(src) {
   if (!src || typeof src !== 'string') return '';
   const trimmed = src.trim();
-  if (trimmed.startsWith('/img/') && !trimmed.includes('..')) return trimmed;
-  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
+  if ((trimmed.startsWith('/img/') || trimmed.startsWith('/api/pizarron/media/')) && !trimmed.includes('..')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return `/api/pizarron/image-proxy?url=${encodeURIComponent(trimmed)}`;
+  }
   return '';
 }
 
@@ -1230,6 +1234,7 @@ function renderPizarronStickers(state) {
       if (safeSrc) {
         const img = document.createElement('img');
         img.className = 'pizarron-sticker-img';
+        img.referrerPolicy = 'no-referrer';
         img.src = safeSrc;
         img.alt = stk.label || 'Sticker';
         img.onerror = () => { img.style.display = 'none'; };
