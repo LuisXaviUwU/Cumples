@@ -28,8 +28,7 @@
       <div class="piz-auth-badge">🛡️ Estudio de Moderación en Directo</div>
       <h1>Pizarrón del Stream</h1>
       <p>
-        Dibuja, fija notas, contadores, retos, stickers y efectos directamente en el overlay de OBS de
-        <strong>yocapi_pr</strong>.
+        Prepara imágenes, GIFs, dibujos, notas, contadores y efectos alrededor del marco de OBS y arrástralos al directo en tiempo real.
       </p>
 
       <form id="piz-login-form" class="piz-auth-form">
@@ -63,65 +62,65 @@
        ==================================================================== -->
   <div id="piz-studio" class="piz-studio" style="display: none;">
 
-    <!-- Topbar de Control en Vivo -->
+    <!-- Topbar Compacta en 1 Fila -->
     <header class="piz-topbar">
       <div class="piz-brand">
         <img src="/img/yocapi.png" alt="yocapi_pr" class="piz-brand-img">
         <div>
           <div class="piz-brand-title">
-            <span>🎨 Pizarrón en Vivo</span>
+            <span>🎨 Pizarrón</span>
             <span id="piz-role-badge" class="piz-role-pill">🛡️ Mod</span>
           </div>
-          <div class="piz-brand-sub" id="piz-last-editor">Listo para darle dinamismo al directo</div>
+          <div class="piz-brand-sub" id="piz-last-editor">Estudio en vivo</div>
         </div>
       </div>
 
       <div class="piz-topbar-center">
         <button type="button" id="btn-toggle-live-board" class="piz-live-master-btn is-hidden">
           <span class="piz-live-dot"></span>
-          <span id="piz-live-btn-text">🙈 Oculto — Clic para Mostrar en OBS</span>
+          <span id="piz-live-btn-text">🙈 Oculto en OBS</span>
         </button>
 
         <div class="piz-mode-switch" role="group" aria-label="Modo de visualización">
-          <button type="button" id="btn-mode-board" class="piz-mode-btn active" title="Pizarrón con marco posicionable">
-            📋 Pizarrón
+          <button type="button" id="btn-mode-transparent" class="piz-mode-btn active" title="Lienzo transparente sobre toda la pantalla 16:9">
+            ✨ Pantalla Completa
           </button>
-          <button type="button" id="btn-mode-transparent" class="piz-mode-btn" title="Lienzo transparente sobre toda la pantalla">
-            ✨ Transparente
+          <button type="button" id="btn-mode-board" class="piz-mode-btn" title="Pizarrón con marco posicionable">
+            📋 Pizarra
           </button>
         </div>
 
-        <button type="button" id="btn-toggle-draft-mode" class="piz-draft-toggle-btn" title="Prepara cambios en vista previa sin mostrarlos en OBS hasta publicar">
+        <button type="button" id="btn-toggle-draft-mode" class="piz-draft-toggle-btn" title="Edita en borrador sin afectar OBS hasta publicar">
           <span>📝</span>
-          <span id="piz-draft-btn-label">Modo Borrador: OFF</span>
+          <span id="piz-draft-btn-label">Borrador: OFF</span>
         </button>
       </div>
 
       <div class="piz-topbar-actions">
         <div id="piz-obs-pill" class="piz-obs-pill offline" title="Estado de OBS Overlay conectado">
           <span class="piz-obs-dot"></span>
-          <span id="piz-obs-text">OBS: Verificando...</span>
+          <span id="piz-obs-text">OBS...</span>
         </div>
         <button type="button" id="btn-clear-all-board" class="piz-btn-danger-outline" title="Limpiar todo el contenido del pizarrón">
-          🧹 Limpiar Todo
+          🧹 Limpiar
         </button>
-        <a href="/" class="piz-btn-ghost" title="Ir al Portal">🎂 Portal</a>
+        <a href="/" class="piz-btn-ghost" title="Ir al Portal">🎂</a>
         <button type="button" id="btn-piz-logout" class="piz-btn-ghost" title="Cerrar sesión">🚪</button>
       </div>
     </header>
 
-    <!-- Cuerpo Principal: Lienzo (Izquierda) + Controles Rápidos (Derecha) -->
+    <!-- Cuerpo Principal: Arena con Backstage + Marco 16:9 (Izquierda) | Dock Limpio (Derecha) -->
     <div class="piz-workspace">
 
-      <!-- COLUMNA IZQUIERDA: LIENZO INTERACTIVO 16:9 -->
+      <!-- COLUMNA IZQUIERDA: ARENA DE STREAM + BARRA DE DIBUJO -->
       <section class="piz-canvas-section">
         <!-- Banner de Modo Borrador (Pre-Stream) -->
         <div id="piz-draft-banner" class="piz-draft-banner" style="display: none;">
           <div class="piz-draft-banner-info">
             <span>📝</span>
             <div>
-              <strong>VISTA PREVIA (MODO BORRADOR)</strong>
-              <p>Lo que dibujes o pongas aquí <strong>NO se ve en OBS</strong> hasta que pulses Publicar.</p>
+              <strong>MODO BORRADOR ACTIVO</strong>
+              <p>Prepara cambios aquí sin que salgan en OBS hasta que pulses Publicar.</p>
             </div>
           </div>
           <div class="piz-draft-banner-actions">
@@ -130,7 +129,7 @@
           </div>
         </div>
 
-        <!-- Barra de Herramientas de Dibujo -->
+        <!-- Barra Compacta de Dibujo -->
         <div class="piz-draw-toolbar">
           <div class="piz-tool-group" role="group" aria-label="Herramientas de dibujo">
             <button type="button" class="piz-tool-btn active" data-tool="pen" title="Lápiz libre">✏️</button>
@@ -138,14 +137,12 @@
             <button type="button" class="piz-tool-btn" data-tool="arrow" title="Flecha">➡️</button>
             <button type="button" class="piz-tool-btn" data-tool="rect" title="Rectángulo">⬜</button>
             <button type="button" class="piz-tool-btn" data-tool="circle" title="Círculo / Óvalo">⭕</button>
-            <button type="button" class="piz-tool-btn" data-tool="text" title="Escribir texto en lienzo">🔤</button>
+            <button type="button" class="piz-tool-btn" data-tool="text" title="Texto en lienzo">🔤</button>
             <button type="button" class="piz-tool-btn" data-tool="eraser" title="Borrador">🧹</button>
-            <button type="button" class="piz-tool-btn" data-tool="move" title="Mover stickers arrastrando">✋</button>
           </div>
 
           <div class="piz-toolbar-sep"></div>
 
-          <!-- Paleta de Colores -->
           <div class="piz-color-group">
             <button type="button" class="piz-color-swatch active" data-color="#ffffff" style="background:#ffffff;" title="Blanco"></button>
             <button type="button" class="piz-color-swatch" data-color="#bf94ff" style="background:#bf94ff;" title="Morado Twitch"></button>
@@ -153,216 +150,127 @@
             <button type="button" class="piz-color-swatch" data-color="#fbbf24" style="background:#fbbf24;" title="Dorado"></button>
             <button type="button" class="piz-color-swatch" data-color="#06b6d4" style="background:#06b6d4;" title="Cian"></button>
             <button type="button" class="piz-color-swatch" data-color="#10b981" style="background:#10b981;" title="Verde"></button>
-            <button type="button" class="piz-color-swatch" data-color="#f97316" style="background:#f97316;" title="Naranja"></button>
-            <button type="button" class="piz-color-swatch" data-color="#0f172a" style="background:#0f172a; border-color:rgba(255,255,255,0.4);" title="Negro"></button>
             <input type="color" id="piz-color-picker" value="#ffffff" class="piz-color-picker" title="Color personalizado">
           </div>
 
           <div class="piz-toolbar-sep"></div>
 
-          <!-- Grosor & Acciones de Trazo -->
           <div class="piz-size-group">
-            <label for="piz-brush-size" title="Grosor del trazo">📏</label>
-            <input type="range" id="piz-brush-size" min="2" max="24" value="5" class="piz-range-sm">
+            <input type="range" id="piz-brush-size" min="2" max="24" value="5" class="piz-range-sm" title="Grosor del trazo">
             <span id="piz-brush-val" class="piz-size-val">5px</span>
           </div>
 
           <div class="piz-draw-actions">
-            <button type="button" id="btn-undo-stroke" class="piz-btn-sm" title="Deshacer último trazo">↩️ Deshacer</button>
-            <button type="button" id="btn-clear-strokes" class="piz-btn-sm warn" title="Borrar solo los dibujos">🗑️ Borrar Dibujo</button>
+            <button type="button" id="btn-undo-stroke" class="piz-btn-sm" title="Deshacer último trazo">↩️</button>
+            <button type="button" id="btn-clear-strokes" class="piz-btn-sm warn" title="Borrar dibujos">🗑️ Dibujo</button>
           </div>
         </div>
 
-        <!-- Viewport 16:9 Interactivo -->
+        <!-- ARENA CON ESPACIO ALREDEDOR (BACKSTAGE) + MARCO DEL OVERLAY 16:9 -->
         <div class="piz-stage-card">
-          <div id="piz-stage-viewport" class="piz-stage-viewport theme-neon-twitch">
-            <!-- Guía visual sutil -->
-            <div class="piz-stage-grid"></div>
+          <div id="piz-arena" class="piz-arena">
+            <div class="piz-backstage-tag top">🎭 Zona de Preparación (Fuera de cámara) — Arrastra elementos hacia el marco para mostrarlos en vivo</div>
 
-            <!-- Banner compacto de vista previa de Widgets activos -->
-            <div id="piz-stage-widgets-preview" class="piz-stage-widgets-preview"></div>
+            <div id="piz-stage-viewport" class="piz-stage-viewport theme-neon-twitch">
+              <div class="piz-obs-frame-badge">📺 MARCO DEL STREAM (1920×1080)</div>
 
-            <!-- Canvas principal de dibujo -->
-            <canvas id="piz-draw-canvas" class="piz-draw-canvas"></canvas>
+              <!-- Guía visual sutil -->
+              <div class="piz-stage-grid"></div>
 
-            <!-- Capa interactiva de stickers arrastrables -->
-            <div id="piz-stage-stickers" class="piz-stage-stickers"></div>
+              <!-- Banner compacto de vista previa de Widgets activos -->
+              <div id="piz-stage-widgets-preview" class="piz-stage-widgets-preview"></div>
 
-            <!-- Caja inline para herramienta Texto -->
-            <div id="piz-inline-text-box" class="piz-inline-text-box" style="display: none;">
-              <input type="text" id="piz-inline-text-input" placeholder="Escribe texto y presiona Enter..." maxlength="120">
-              <button type="button" id="btn-inline-text-ok">✓</button>
-              <button type="button" id="btn-inline-text-cancel">✕</button>
+              <!-- Canvas principal de dibujo -->
+              <canvas id="piz-draw-canvas" class="piz-draw-canvas"></canvas>
+
+              <!-- Capa interactiva de stickers/imágenes (overflow visible hacia el espacio alrededor!) -->
+              <div id="piz-stage-stickers" class="piz-stage-stickers"></div>
+
+              <!-- Caja inline para herramienta Texto -->
+              <div id="piz-inline-text-box" class="piz-inline-text-box" style="display: none;">
+                <input type="text" id="piz-inline-text-input" placeholder="Escribe texto y presiona Enter..." maxlength="120">
+                <button type="button" id="btn-inline-text-ok">✓</button>
+                <button type="button" id="btn-inline-text-cancel">✕</button>
+              </div>
             </div>
           </div>
 
           <div class="piz-stage-hint-bar">
-            <span id="piz-stage-mode-hint">📋 <strong>Modo Pizarrón:</strong> Todo se muestra dentro de una pizarra elegante posicionable en OBS.</span>
-            <span id="piz-strokes-count" class="piz-count-chip">0 trazos · 0 stickers</span>
+            <span id="piz-stage-mode-hint">✨ <strong>Tip:</strong> Arrastra cualquier imagen desde el espacio exterior hacia dentro del marco morado para que aparezca en directo al instante.</span>
+            <span id="piz-strokes-count" class="piz-count-chip">0 trazos · 0 elementos</span>
           </div>
         </div>
       </section>
 
-      <!-- COLUMNA DERECHA: PANEL DE CONTROLES RÁPIDOS -->
+      <!-- COLUMNA DERECHA: PANEL LIMPIO DE 4 PESTAÑAS (2x2 SIN RECORTES) -->
       <aside class="piz-dock">
         <nav class="piz-dock-tabs" aria-label="Herramientas del Pizarrón">
-          <button type="button" class="piz-dock-tab active" data-dock="note">📌 Nota</button>
-          <button type="button" class="piz-dock-tab" data-dock="counters">🔢 Contadores</button>
-          <button type="button" class="piz-dock-tab" data-dock="checklist">✅ Retos</button>
-          <button type="button" class="piz-dock-tab" data-dock="media">🎭 Stickers</button>
-          <button type="button" class="piz-dock-tab" data-dock="style">⚙️ Diseño</button>
+          <button type="button" class="piz-dock-tab active" data-dock="media">🖼️ Imágenes y Stickers</button>
+          <button type="button" class="piz-dock-tab" data-dock="effects">⚡ Dinamismo en Vivo</button>
+          <button type="button" class="piz-dock-tab" data-dock="note">📌 Nota y Retos</button>
+          <button type="button" class="piz-dock-tab" data-dock="counters">🔢 Contadores y Diseño</button>
         </nav>
 
         <div class="piz-dock-body">
 
-          <!-- ─── TAB 1: NOTA FIJADA & TÍTULO ─── -->
-          <div id="dock-note" class="piz-dock-pane active">
-            <div class="piz-panel-block">
-              <label class="piz-label" for="piz-board-title-input">Título del Pizarrón</label>
-              <div class="piz-input-row">
-                <input type="text" id="piz-board-title-input" class="piz-input" maxlength="60" value="📌 Pizarrón del Stream">
-                <button type="button" id="btn-save-title" class="piz-btn-accent">Guardar</button>
-              </div>
-            </div>
-
-            <div class="piz-panel-block">
-              <div class="piz-label-row">
-                <label class="piz-label" style="margin:0;">Nota / Cartel Fijado en Pantalla</label>
-                <label class="piz-switch">
-                  <input type="checkbox" id="piz-note-enabled">
-                  <span class="piz-slider"></span>
+          <!-- ─── TAB 1: IMÁGENES, GIFs, PREVIEW & STICKERS ─── -->
+          <div id="dock-media" class="piz-dock-pane active">
+            <div class="piz-panel-block highlight-block">
+              <div class="piz-label-row" style="margin-bottom:6px;">
+                <span class="piz-label" style="margin:0;">🖼️ Cargar Imagen o GIF (Pre-Stream)</span>
+                <label class="piz-upload-chip" for="piz-img-file" title="Subir archivo desde tu PC">
+                  📁 Subir archivo
+                  <input type="file" id="piz-img-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
                 </label>
               </div>
+              <p class="piz-help-text">Pega cualquier URL o presiona <strong>Ctrl+V</strong> con una imagen copiada.</p>
 
-              <input type="text" id="piz-note-title" class="piz-input" maxlength="60" placeholder="Encabezado (ej: 📢 RETO ACTUAL)" style="margin-top:10px;">
-              <textarea id="piz-note-text" class="piz-textarea" maxlength="280" placeholder="Escribe aquí un mensaje, regla, contexto del juego o broma para el stream..."></textarea>
+              <input type="url" id="piz-img-url" class="piz-input" placeholder="https://... (PNG, JPG, GIF, Tenor, Giphy, Wikia)">
 
-              <div class="piz-style-pills" style="margin-top:8px;">
-                <button type="button" class="piz-note-style-btn active" data-style="purple">🟣 Morado</button>
-                <button type="button" class="piz-note-style-btn" data-style="chalk">🟩 Tiza</button>
-                <button type="button" class="piz-note-style-btn" data-style="gold">🟡 Post-it</button>
-                <button type="button" class="piz-note-style-btn" data-style="danger">🔴 Alerta</button>
-                <button type="button" class="piz-note-style-btn" data-style="cyan">🔵 Cian</button>
+              <!-- Caja de Previsualización Pre-Stream -->
+              <div id="piz-img-preview-box" class="piz-img-preview-box">
+                <div id="piz-img-preview-empty" class="piz-img-preview-empty">
+                  <span>👀</span>
+                  <span>Vista previa antes de salir en el stream</span>
+                </div>
+                <img id="piz-img-preview-el" class="piz-img-preview-el" alt="Vista previa" referrerpolicy="no-referrer" style="display:none;">
+              </div>
+              <div id="piz-img-preview-status" class="piz-img-preview-status">Esperando imagen o URL...</div>
+
+              <div class="piz-slider-item" style="margin-top:8px;">
+                <div class="piz-label-row"><span>Tamaño</span><strong id="val-img-scale">100%</strong></div>
+                <input type="range" id="piz-img-scale" min="40" max="220" step="10" value="100" class="piz-range">
               </div>
 
-              <button type="button" id="btn-save-note" class="piz-btn-primary" style="margin-top:10px; width:100%;">
-                📌 Aplicar Nota en Stream
-              </button>
-            </div>
+              <input type="text" id="piz-img-label" class="piz-input" placeholder="Etiqueta opcional (ej: ¡Mira esto!)" maxlength="50" style="margin-top:8px;">
 
-            <div class="piz-panel-block">
-              <span class="piz-label">⚡ Plantillas Rápidas de 1 Clic</span>
-              <div class="piz-presets-grid">
-                <button type="button" class="piz-preset-btn" data-ntitle="🔥 RETO DEL DÍA" data-ntext="¡Si pierde una partida toca castigo del chat!" data-nstyle="danger">🔥 Reto del Día</button>
-                <button type="button" class="piz-preset-btn" data-ntitle="☕ ENSEGUIDA VOLVEMOS" data-ntext="Yocapi fue por agüita / baño. ¡No se vayan!" data-nstyle="cyan">☕ Ya Volvemos</button>
-                <button type="button" class="piz-preset-btn" data-ntitle="🤫 REGLA DEL CHAT" data-ntext="Cero spoilers ni backseating por favor 💜" data-nstyle="gold">🤫 No Spoilers</button>
-                <button type="button" class="piz-preset-btn" data-ntitle="🎉 META DEL STREAM" data-ntext="¡Cada sub / bit suma locura en el directo!" data-nstyle="purple">🎉 Meta Stream</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- ─── TAB 2: CONTADORES & TEMPORIZADOR ─── -->
-          <div id="dock-counters" class="piz-dock-pane">
-            <div class="piz-panel-block">
-              <span class="piz-label">🔢 Contadores en Vivo</span>
-              <div class="piz-presets-grid" style="margin-bottom:10px;">
-                <button type="button" class="piz-quick-counter" data-emoji="💀" data-label="Muertes">+ 💀 Muertes</button>
-                <button type="button" class="piz-quick-counter" data-emoji="🏆" data-label="Victorias">+ 🏆 Victorias</button>
-                <button type="button" class="piz-quick-counter" data-emoji="💧" data-label="Agua">+ 💧 Agua</button>
-                <button type="button" class="piz-quick-counter" data-emoji="😱" data-label="Sustos">+ 😱 Sustos</button>
-              </div>
-
-              <div class="piz-input-row">
-                <input type="text" id="piz-cnt-emoji" class="piz-input" value="⭐" maxlength="4" style="width:54px; text-align:center;">
-                <input type="text" id="piz-cnt-label" class="piz-input" placeholder="Nombre del contador..." maxlength="32">
-                <button type="button" id="btn-add-counter" class="piz-btn-accent">Añadir</button>
-              </div>
-
-              <div id="piz-counters-list" class="piz-items-list" style="margin-top:10px;"></div>
-            </div>
-
-            <div class="piz-panel-block">
-              <span class="piz-label">⏱️ Temporizador en Pantalla</span>
-              <input type="text" id="piz-timer-label" class="piz-input" value="⏱️ Tiempo" maxlength="40" placeholder="Etiqueta (ej: ☕ Break)">
-
-              <div class="piz-presets-grid" style="margin-top:8px;">
-                <button type="button" class="piz-timer-preset" data-sec="60">▶ 1 min</button>
-                <button type="button" class="piz-timer-preset" data-sec="180">▶ 3 min</button>
-                <button type="button" class="piz-timer-preset" data-sec="300">▶ 5 min</button>
-                <button type="button" class="piz-timer-preset" data-sec="600">▶ 10 min</button>
-              </div>
-
-              <div class="piz-input-row" style="margin-top:8px;">
-                <input type="number" id="piz-timer-custom-min" class="piz-input" min="1" max="120" value="2" style="width:80px;">
-                <span style="font-size:0.82rem; color:var(--text-muted); align-self:center;">min</span>
-                <button type="button" id="btn-timer-start" class="piz-btn-accent" style="flex:1;">▶ Iniciar</button>
-              </div>
-
-              <div class="piz-timer-controls-row" style="margin-top:8px;">
-                <button type="button" id="btn-timer-pause" class="piz-btn-sm">⏸️ Pausar</button>
-                <button type="button" id="btn-timer-resume" class="piz-btn-sm">▶️ Reanudar</button>
-                <button type="button" id="btn-timer-plus1" class="piz-btn-sm">+1 min</button>
-                <button type="button" id="btn-timer-stop" class="piz-btn-sm warn">⏹️ Quitar</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- ─── TAB 3: CHECKLIST / RETOS ─── -->
-          <div id="dock-checklist" class="piz-dock-pane">
-            <div class="piz-panel-block">
-              <span class="piz-label">✅ Lista de Retos / Objetivos en Directo</span>
-              <div class="piz-input-row">
-                <input type="text" id="piz-chk-input" class="piz-input" placeholder="Ej: Ganar sin curarse..." maxlength="80">
-                <button type="button" id="btn-add-chk" class="piz-btn-accent">Añadir</button>
-              </div>
-
-              <div id="piz-checklist-list" class="piz-items-list" style="margin-top:12px;"></div>
-
-              <button type="button" id="btn-clear-done-chk" class="piz-btn-sm" style="margin-top:10px; width:100%;">
-                🧹 Quitar Completados
-              </button>
-            </div>
-          </div>
-
-          <!-- ─── TAB 4: STICKERS, IMÁGENES Y EFECTOS EN VIVO ─── -->
-          <div id="dock-media" class="piz-dock-pane">
-            <div class="piz-panel-block">
-              <span class="piz-label">⚡ Botonera de Dinamismo (Efectos Instantáneos)</span>
-              <p class="piz-help-text">Lanza sonidos y reacciones flotantes sin cambiar tu pizarrón.</p>
-              <div class="piz-sfx-grid">
-                <button type="button" class="piz-sfx-btn" data-effect="reaction" data-emoji="👀" data-text="¡OJO CON ESO!" data-sound="bell" data-color="#06b6d4">👀 ¡OJO!</button>
-                <button type="button" class="piz-sfx-btn" data-effect="reaction" data-emoji="💀" data-text="F EN EL CHAT" data-sound="buzzer" data-color="#f43f5e">💀 F / Error</button>
-                <button type="button" class="piz-sfx-btn" data-effect="confetti" data-emoji="🎉" data-text="¡MOMENTO ÉPICO!" data-sound="tada" data-color="#fbbf24">🎉 ¡Épico!</button>
-                <button type="button" class="piz-sfx-btn" data-effect="reaction" data-emoji="🥁" data-text="¡SUSPENSO!" data-sound="drumroll" data-color="#9146ff">🥁 Redoble</button>
-                <button type="button" class="piz-sfx-btn" data-effect="shake" data-emoji="🚨" data-text="¡ALERTA DE MOD!" data-sound="alert" data-color="#ef4444">🚨 Alerta + Shake</button>
-                <button type="button" class="piz-sfx-btn" data-effect="confetti" data-emoji="👏" data-text="¡CLAP CLAP!" data-sound="pop" data-color="#10b981">👏 Bravo</button>
-              </div>
-
-              <div class="piz-input-row" style="margin-top:10px;">
-                <input type="text" id="piz-pop-emoji" class="piz-input" value="🔥" maxlength="4" style="width:52px; text-align:center;">
-                <input type="text" id="piz-pop-text" class="piz-input" placeholder="Mensaje pop rápido..." maxlength="80">
-                <button type="button" id="btn-send-pop" class="piz-btn-accent">Lanzar</button>
+              <div class="piz-img-actions-row">
+                <button type="button" id="btn-add-img-backstage" class="piz-btn-secondary" disabled title="Poner alrededor del marco (fuera de cámara) para arrastrarlo cuando quieras">
+                  🎭 Alrededor
+                </button>
+                <button type="button" id="btn-add-img-sticker" class="piz-btn-primary" disabled style="flex:1; padding:9px 12px; font-size:0.82rem;">
+                  📺 Al Stream
+                </button>
+                <button type="button" id="btn-stage-img" class="piz-btn-sm" disabled title="Guardar en bandeja">
+                  🗂️
+                </button>
               </div>
             </div>
 
             <div class="piz-panel-block">
-              <span class="piz-label">🦫 Stickers de Yocapi &amp; Emojis en Lienzo</span>
+              <div class="piz-label-row" style="margin-bottom:8px;">
+                <span class="piz-label" style="margin:0;">🦫 Stickers Rápidos</span>
+                <label class="piz-spawn-mode-toggle" title="Si está activo, los stickers aparecen afuera del marco para arrastrarlos">
+                  <input type="checkbox" id="piz-spawn-backstage" checked>
+                  <span>🎭 Poner afuera primero</span>
+                </label>
+              </div>
               <div class="piz-stickers-palette">
-                <button type="button" class="piz-stk-img-btn" data-src="/img/yocapi.png" title="Yocapi">
-                  <img src="/img/yocapi.png" alt="Yocapi">
-                </button>
-                <button type="button" class="piz-stk-img-btn" data-src="/img/pinata_capi.png" title="Piñata Capi">
-                  <img src="/img/pinata_capi.png" alt="Piñata">
-                </button>
-                <button type="button" class="piz-stk-img-btn" data-src="/img/capi_cheer_bat.png" title="Capi Bate">
-                  <img src="/img/capi_cheer_bat.png" alt="Capi Bate">
-                </button>
-                <button type="button" class="piz-stk-img-btn" data-src="/img/capi_cheer_horn.png" title="Capi Corneta">
-                  <img src="/img/capi_cheer_horn.png" alt="Capi Corneta">
-                </button>
-                <button type="button" class="piz-stk-img-btn" data-src="/img/HB.png" title="Pastel HB">
-                  <img src="/img/HB.png" alt="HB">
-                </button>
+                <button type="button" class="piz-stk-img-btn" data-src="/img/yocapi.png" title="Yocapi"><img src="/img/yocapi.png" alt="Yocapi"></button>
+                <button type="button" class="piz-stk-img-btn" data-src="/img/pinata_capi.png" title="Piñata Capi"><img src="/img/pinata_capi.png" alt="Piñata"></button>
+                <button type="button" class="piz-stk-img-btn" data-src="/img/capi_cheer_bat.png" title="Capi Bate"><img src="/img/capi_cheer_bat.png" alt="Capi Bate"></button>
+                <button type="button" class="piz-stk-img-btn" data-src="/img/capi_cheer_horn.png" title="Capi Corneta"><img src="/img/capi_cheer_horn.png" alt="Capi Corneta"></button>
+                <button type="button" class="piz-stk-img-btn" data-src="/img/HB.png" title="Pastel HB"><img src="/img/HB.png" alt="HB"></button>
               </div>
 
               <div class="piz-emoji-palette">
@@ -377,96 +285,168 @@
                 <button type="button" class="piz-stk-emoji-btn" data-emoji="🤡">🤡</button>
                 <button type="button" class="piz-stk-emoji-btn" data-emoji="🚨">🚨</button>
               </div>
+            </div>
 
-              <div class="piz-img-studio-box">
-                <div class="piz-label-row" style="margin-bottom:6px;">
-                  <span class="piz-label" style="margin:0;">🖼️ Previsualizar Imagen / GIF antes del Stream</span>
-                  <label class="piz-upload-chip" for="piz-img-file" title="Subir archivo desde tu PC">
-                    📁 Subir
-                    <input type="file" id="piz-img-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
-                  </label>
-                </div>
-                <p class="piz-help-text">Pega cualquier URL (PNG, JPG, GIF, Tenor, Giphy, Wikia) o presiona <strong>Ctrl+V</strong> con una imagen copiada.</p>
-
-                <input type="url" id="piz-img-url" class="piz-input" placeholder="https://... (o pega con Ctrl+V)">
-
-                <!-- Caja de Previsualización Pre-Stream -->
-                <div id="piz-img-preview-box" class="piz-img-preview-box">
-                  <div id="piz-img-preview-empty" class="piz-img-preview-empty">
-                    <span>👀</span>
-                    <span>Aquí verás la imagen antes de que salga en el directo</span>
-                  </div>
-                  <img id="piz-img-preview-el" class="piz-img-preview-el" alt="Vista previa" referrerpolicy="no-referrer" style="display:none;">
-                </div>
-                <div id="piz-img-preview-status" class="piz-img-preview-status">Esperando imagen o URL...</div>
-
-                <div class="piz-slider-item" style="margin-top:6px;">
-                  <div class="piz-label-row"><span>Tamaño inicial</span><strong id="val-img-scale">100%</strong></div>
-                  <input type="range" id="piz-img-scale" min="40" max="220" step="10" value="100" class="piz-range">
-                </div>
-
-                <input type="text" id="piz-img-label" class="piz-input" placeholder="Etiqueta opcional (ej: Meme)" maxlength="50" style="margin-top:6px;">
-
-                <div class="piz-img-actions-row">
-                  <button type="button" id="btn-stage-img" class="piz-btn-sm" disabled title="Guardar en bandeja oculta para lanzarla después">
-                    🗂️ Guardar en Bandeja
-                  </button>
-                  <button type="button" id="btn-add-img-sticker" class="piz-btn-accent" disabled style="flex:1;">
-                    🚀 Poner en el Pizarrón
-                  </button>
-                </div>
-              </div>
-
-              <!-- Bandeja de Imágenes Pre-cargadas (No visibles en stream aún) -->
-              <div class="piz-staged-section" style="margin-top:10px;">
-                <span class="piz-label" style="margin-bottom:6px;">🗂️ Bandeja Pre-Stream (Ocultas hasta lanzar)</span>
-                <div id="piz-staged-list" class="piz-staged-list"></div>
-              </div>
-
-              <button type="button" id="btn-clear-stickers" class="piz-btn-sm warn" style="margin-top:10px; width:100%;">
-                🗑️ Quitar Todos los Stickers del Lienzo
+            <div class="piz-panel-block">
+              <span class="piz-label">🗂️ Bandeja Pre-Stream Guardada</span>
+              <div id="piz-staged-list" class="piz-staged-list"></div>
+              <button type="button" id="btn-clear-stickers" class="piz-btn-sm warn" style="margin-top:8px; width:100%;">
+                🗑️ Quitar Stickers del Lienzo
               </button>
             </div>
           </div>
 
-          <!-- ─── TAB 5: DISEÑO, TEMA Y POSICIÓN ─── -->
-          <div id="dock-style" class="piz-dock-pane">
+          <!-- ─── TAB 2: EFECTOS Y REACCIONES EN VIVO ─── -->
+          <div id="dock-effects" class="piz-dock-pane">
             <div class="piz-panel-block">
-              <span class="piz-label">🎨 Estilo Visual del Pizarrón</span>
-              <div class="piz-theme-grid">
-                <button type="button" class="piz-theme-btn active" data-theme="neon-twitch">🟣 Neón Twitch</button>
-                <button type="button" class="piz-theme-btn" data-theme="chalkboard">🟩 Pizarrón Escolar</button>
-                <button type="button" class="piz-theme-btn" data-theme="glass-dark">🌑 Cristal Oscuro</button>
-                <button type="button" class="piz-theme-btn" data-theme="whiteboard">⬜ Pizarra Blanca</button>
-                <button type="button" class="piz-theme-btn" data-theme="cyber-pink">💖 Cyber Rosa</button>
+              <span class="piz-label">⚡ Efectos y Sonidos Instantáneos</span>
+              <p class="piz-help-text">Lanza reacciones flotantes y sonidos en OBS sin mover tus dibujos.</p>
+              <div class="piz-sfx-grid">
+                <button type="button" class="piz-sfx-btn" data-effect="reaction" data-emoji="👀" data-text="¡OJO CON ESO!" data-sound="bell" data-color="#06b6d4">👀 ¡OJO! (Timbre)</button>
+                <button type="button" class="piz-sfx-btn" data-effect="reaction" data-emoji="💀" data-text="F EN EL CHAT" data-sound="buzzer" data-color="#f43f5e">💀 F / Error</button>
+                <button type="button" class="piz-sfx-btn" data-effect="confetti" data-emoji="🎉" data-text="¡MOMENTO ÉPICO!" data-sound="tada" data-color="#fbbf24">🎉 ¡Épico! + Confeti</button>
+                <button type="button" class="piz-sfx-btn" data-effect="reaction" data-emoji="🥁" data-text="¡SUSPENSO!" data-sound="drumroll" data-color="#9146ff">🥁 Redoble</button>
+                <button type="button" class="piz-sfx-btn" data-effect="shake" data-emoji="🚨" data-text="¡ALERTA DE MOD!" data-sound="alert" data-color="#ef4444">🚨 Alerta + Temblor</button>
+                <button type="button" class="piz-sfx-btn" data-effect="confetti" data-emoji="👏" data-text="¡CLAP CLAP!" data-sound="pop" data-color="#10b981">👏 Bravo + Confeti</button>
               </div>
             </div>
 
             <div class="piz-panel-block">
-              <span class="piz-label">📍 Posición Rápida en OBS (Modo Pizarrón)</span>
+              <span class="piz-label">💬 Mensaje Pop Personalizado</span>
+              <p class="piz-help-text">Aparece 4 segundos en pantalla y desaparece con estilo.</p>
+              <div class="piz-input-row">
+                <input type="text" id="piz-pop-emoji" class="piz-input" value="🔥" maxlength="4" style="width:54px; text-align:center;">
+                <input type="text" id="piz-pop-text" class="piz-input" placeholder="Escribe una frase rápida..." maxlength="80">
+                <button type="button" id="btn-send-pop" class="piz-btn-accent">Lanzar</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ─── TAB 3: NOTA FIJADA Y RETOS (CHECKLIST) ─── -->
+          <div id="dock-note" class="piz-dock-pane">
+            <div class="piz-panel-block">
+              <div class="piz-label-row">
+                <label class="piz-label" style="margin:0;">📌 Cartel / Nota Fijada en OBS</label>
+                <label class="piz-switch">
+                  <input type="checkbox" id="piz-note-enabled">
+                  <span class="piz-slider"></span>
+                </label>
+              </div>
+
+              <input type="text" id="piz-note-title" class="piz-input" maxlength="60" placeholder="Encabezado (ej: 📢 RETO ACTUAL)" style="margin-top:10px;">
+              <textarea id="piz-note-text" class="piz-textarea" maxlength="280" placeholder="Mensaje, regla o broma para mostrar en pantalla..."></textarea>
+
+              <div class="piz-style-pills" style="margin-top:8px;">
+                <button type="button" class="piz-note-style-btn active" data-style="purple">🟣 Morado</button>
+                <button type="button" class="piz-note-style-btn" data-style="chalk">🟩 Tiza</button>
+                <button type="button" class="piz-note-style-btn" data-style="gold">🟡 Post-it</button>
+                <button type="button" class="piz-note-style-btn" data-style="danger">🔴 Alerta</button>
+                <button type="button" class="piz-note-style-btn" data-style="cyan">🔵 Cian</button>
+              </div>
+
+              <button type="button" id="btn-save-note" class="piz-btn-primary" style="margin-top:10px; width:100%;">
+                📌 Aplicar Nota
+              </button>
+
+              <div class="piz-presets-grid" style="margin-top:10px;">
+                <button type="button" class="piz-preset-btn" data-ntitle="🔥 RETO DEL DÍA" data-ntext="¡Si pierde una partida toca castigo del chat!" data-nstyle="danger">🔥 Reto del Día</button>
+                <button type="button" class="piz-preset-btn" data-ntitle="☕ ENSEGUIDA VOLVEMOS" data-ntext="Yocapi fue por agüita / baño. ¡No se vayan!" data-nstyle="cyan">☕ Ya Volvemos</button>
+                <button type="button" class="piz-preset-btn" data-ntitle="🤫 REGLA DEL CHAT" data-ntext="Cero spoilers ni backseating por favor 💜" data-nstyle="gold">🤫 No Spoilers</button>
+                <button type="button" class="piz-preset-btn" data-ntitle="🎉 META DEL STREAM" data-ntext="¡Cada sub / bit suma locura en el directo!" data-nstyle="purple">🎉 Meta Stream</button>
+              </div>
+            </div>
+
+            <div class="piz-panel-block">
+              <span class="piz-label">✅ Lista de Retos / Objetivos</span>
+              <div class="piz-input-row">
+                <input type="text" id="piz-chk-input" class="piz-input" placeholder="Ej: Ganar sin curarse..." maxlength="80">
+                <button type="button" id="btn-add-chk" class="piz-btn-accent">Añadir</button>
+              </div>
+              <div id="piz-checklist-list" class="piz-items-list" style="margin-top:10px;"></div>
+              <button type="button" id="btn-clear-done-chk" class="piz-btn-sm" style="margin-top:8px; width:100%;">
+                🧹 Quitar Completados
+              </button>
+            </div>
+          </div>
+
+          <!-- ─── TAB 4: CONTADORES, TEMPORIZADOR Y DISEÑO ─── -->
+          <div id="dock-counters" class="piz-dock-pane">
+            <div class="piz-panel-block">
+              <span class="piz-label">🔢 Contadores en Vivo</span>
+              <div class="piz-presets-grid" style="margin-bottom:8px;">
+                <button type="button" class="piz-quick-counter" data-emoji="💀" data-label="Muertes">+ 💀 Muertes</button>
+                <button type="button" class="piz-quick-counter" data-emoji="🏆" data-label="Victorias">+ 🏆 Victorias</button>
+                <button type="button" class="piz-quick-counter" data-emoji="💧" data-label="Agua">+ 💧 Agua</button>
+                <button type="button" class="piz-quick-counter" data-emoji="😱" data-label="Sustos">+ 😱 Sustos</button>
+              </div>
+              <div class="piz-input-row">
+                <input type="text" id="piz-cnt-emoji" class="piz-input" value="⭐" maxlength="4" style="width:50px; text-align:center;">
+                <input type="text" id="piz-cnt-label" class="piz-input" placeholder="Nombre del contador..." maxlength="32">
+                <button type="button" id="btn-add-counter" class="piz-btn-accent">Añadir</button>
+              </div>
+              <div id="piz-counters-list" class="piz-items-list" style="margin-top:8px;"></div>
+            </div>
+
+            <div class="piz-panel-block">
+              <span class="piz-label">⏱️ Temporizador en Pantalla</span>
+              <input type="text" id="piz-timer-label" class="piz-input" value="⏱️ Tiempo" maxlength="40" placeholder="Etiqueta (ej: ☕ Break)">
+              <div class="piz-presets-grid" style="margin-top:8px;">
+                <button type="button" class="piz-timer-preset" data-sec="60">▶ 1 min</button>
+                <button type="button" class="piz-timer-preset" data-sec="180">▶ 3 min</button>
+                <button type="button" class="piz-timer-preset" data-sec="300">▶ 5 min</button>
+                <button type="button" class="piz-timer-preset" data-sec="600">▶ 10 min</button>
+              </div>
+              <div class="piz-input-row" style="margin-top:8px;">
+                <input type="number" id="piz-timer-custom-min" class="piz-input" min="1" max="120" value="2" style="width:74px;">
+                <span style="font-size:0.8rem; color:var(--text-muted);">min</span>
+                <button type="button" id="btn-timer-start" class="piz-btn-accent" style="flex:1;">▶ Iniciar</button>
+              </div>
+              <div class="piz-timer-controls-row" style="margin-top:8px;">
+                <button type="button" id="btn-timer-pause" class="piz-btn-sm">⏸️</button>
+                <button type="button" id="btn-timer-resume" class="piz-btn-sm">▶️</button>
+                <button type="button" id="btn-timer-plus1" class="piz-btn-sm">+1m</button>
+                <button type="button" id="btn-timer-stop" class="piz-btn-sm warn">⏹️</button>
+              </div>
+            </div>
+
+            <div class="piz-panel-block">
+              <label class="piz-label" for="piz-board-title-input">🎨 Estilo y Posición (Modo Pizarra)</label>
+              <div class="piz-input-row" style="margin-bottom:10px;">
+                <input type="text" id="piz-board-title-input" class="piz-input" maxlength="60" value="📌 Pizarrón del Stream">
+                <button type="button" id="btn-save-title" class="piz-btn-accent">Título</button>
+              </div>
+
+              <div class="piz-theme-grid" style="margin-bottom:10px;">
+                <button type="button" class="piz-theme-btn active" data-theme="neon-twitch">🟣 Neón Twitch</button>
+                <button type="button" class="piz-theme-btn" data-theme="chalkboard">🟩 Escolar</button>
+                <button type="button" class="piz-theme-btn" data-theme="glass-dark">🌑 Oscuro</button>
+                <button type="button" class="piz-theme-btn" data-theme="whiteboard">⬜ Blanca</button>
+                <button type="button" class="piz-theme-btn" data-theme="cyber-pink">💖 Cyber</button>
+              </div>
+
               <div class="piz-snap-grid">
-                <button type="button" class="piz-snap-btn" data-x="18" data-y="24">↖️ Sup. Izq</button>
-                <button type="button" class="piz-snap-btn" data-x="50" data-y="24">⬆️ Superior</button>
-                <button type="button" class="piz-snap-btn active" data-x="82" data-y="28">↗️ Sup. Der</button>
-                <button type="button" class="piz-snap-btn" data-x="18" data-y="50">⬅️ Izquierda</button>
-                <button type="button" class="piz-snap-btn" data-x="50" data-y="50">🎯 Centro</button>
-                <button type="button" class="piz-snap-btn" data-x="82" data-y="50">➡️ Derecha</button>
-                <button type="button" class="piz-snap-btn" data-x="18" data-y="76">↙️ Inf. Izq</button>
-                <button type="button" class="piz-snap-btn" data-x="50" data-y="76">⬇️ Inferior</button>
-                <button type="button" class="piz-snap-btn" data-x="82" data-y="76">↘️ Inf. Der</button>
+                <button type="button" class="piz-snap-btn" data-x="18" data-y="24">↖️</button>
+                <button type="button" class="piz-snap-btn" data-x="50" data-y="24">⬆️</button>
+                <button type="button" class="piz-snap-btn active" data-x="82" data-y="28">↗️</button>
+                <button type="button" class="piz-snap-btn" data-x="18" data-y="50">⬅️</button>
+                <button type="button" class="piz-snap-btn" data-x="50" data-y="50">🎯</button>
+                <button type="button" class="piz-snap-btn" data-x="82" data-y="50">➡️</button>
+                <button type="button" class="piz-snap-btn" data-x="18" data-y="76">↙️</button>
+                <button type="button" class="piz-snap-btn" data-x="50" data-y="76">⬇️</button>
+                <button type="button" class="piz-snap-btn" data-x="82" data-y="76">↘️</button>
               </div>
 
               <div class="piz-sliders-col">
                 <div class="piz-slider-item">
-                  <div class="piz-label-row"><span>Posición X</span><strong id="val-pos-x">82%</strong></div>
+                  <div class="piz-label-row"><span>Pos X</span><strong id="val-pos-x">82%</strong></div>
                   <input type="range" id="rng-pos-x" min="10" max="90" value="82" class="piz-range">
                 </div>
                 <div class="piz-slider-item">
-                  <div class="piz-label-row"><span>Posición Y</span><strong id="val-pos-y">32%</strong></div>
+                  <div class="piz-label-row"><span>Pos Y</span><strong id="val-pos-y">32%</strong></div>
                   <input type="range" id="rng-pos-y" min="10" max="90" value="32" class="piz-range">
                 </div>
                 <div class="piz-slider-item">
-                  <div class="piz-label-row"><span>Ancho en Pantalla</span><strong id="val-width-pct">28%</strong></div>
+                  <div class="piz-label-row"><span>Ancho</span><strong id="val-width-pct">28%</strong></div>
                   <input type="range" id="rng-width-pct" min="16" max="55" value="28" class="piz-range">
                 </div>
                 <div class="piz-slider-item">
