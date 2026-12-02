@@ -319,8 +319,8 @@ class PizarronManager {
             kind,
             content,
             label: typeof raw.label === 'string' ? raw.label.trim().slice(0, 50) : '',
-            x: clamp(raw.x, 0.05, 0.95, 0.5),
-            y: clamp(raw.y, 0.05, 0.95, 0.5),
+            x: clamp(raw.x, -0.35, 1.35, 0.5),
+            y: clamp(raw.y, -0.35, 1.35, 0.5),
             scale: clamp(raw.scale, 0.4, 2.5, 1),
             rotation: clamp(raw.rotation, -45, 45, 0)
         };
@@ -336,11 +336,26 @@ class PizarronManager {
     updateSticker(id, patch = {}, editor = '') {
         const target = this.state.stickers.find(s => s.id === id);
         if (!target) return null;
-        if (patch.x !== undefined) target.x = clamp(patch.x, 0.05, 0.95, target.x);
-        if (patch.y !== undefined) target.y = clamp(patch.y, 0.05, 0.95, target.y);
+        if (patch.x !== undefined) target.x = clamp(patch.x, -0.35, 1.35, target.x);
+        if (patch.y !== undefined) target.y = clamp(patch.y, -0.35, 1.35, target.y);
         if (patch.scale !== undefined) target.scale = clamp(patch.scale, 0.4, 2.5, target.scale);
         if (patch.rotation !== undefined) target.rotation = clamp(patch.rotation, -45, 45, target.rotation);
         if (typeof patch.label === 'string') target.label = patch.label.trim().slice(0, 50);
+
+        if (patch.live) {
+            this.state.updatedAt = Date.now();
+            const delta = {
+                type: 'pizarron_sticker_move',
+                id: target.id,
+                x: target.x,
+                y: target.y
+            };
+            if (this.broadcastOverlayFn) this.broadcastOverlayFn(delta);
+            this.broadcastToMods(delta);
+            this.scheduleSave();
+            return target;
+        }
+
         this.broadcastState(editor);
         return target;
     }
