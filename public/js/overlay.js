@@ -349,6 +349,10 @@ function connectSSE() {
         appendPizarronStroke(data.stroke);
         return;
       }
+      if (data.type === 'pizarron_sticker_move' && data.id) {
+        movePizarronStickerEl(data.id, data.x, data.y);
+        return;
+      }
       if (data.type === 'pizarron_effect') {
         handlePizarronEffect(data);
         return;
@@ -1225,8 +1229,9 @@ function renderPizarronStickers(state) {
   stickers.forEach(stk => {
     const el = document.createElement('div');
     el.className = 'pizarron-sticker-item';
-    el.style.left = `${(stk.x || 0.5) * 100}%`;
-    el.style.top = `${(stk.y || 0.5) * 100}%`;
+    el.dataset.stickerId = stk.id;
+    el.style.left = `${((stk.x !== undefined ? stk.x : 0.5) * 100)}%`;
+    el.style.top = `${((stk.y !== undefined ? stk.y : 0.5) * 100)}%`;
     el.style.transform = `translate(-50%, -50%) scale(${stk.scale || 1}) rotate(${stk.rotation || 0}deg)`;
 
     if (stk.kind === 'image') {
@@ -1382,6 +1387,20 @@ function applyPizarronState(state) {
   updatePizarronTimerDisplay();
   if (state.timer && state.timer.active && !state.timer.paused) {
     pizarronTimerTick = setInterval(updatePizarronTimerDisplay, 500);
+  }
+}
+
+function movePizarronStickerEl(id, x, y) {
+  if (!currentPizarronState || !Array.isArray(currentPizarronState.stickers)) return;
+  const stk = currentPizarronState.stickers.find(s => s.id === id);
+  if (stk) {
+    stk.x = x;
+    stk.y = y;
+  }
+  const el = document.querySelector(`.pizarron-sticker-item[data-sticker-id="${CSS.escape(id)}"]`);
+  if (el) {
+    el.style.left = `${x * 100}%`;
+    el.style.top = `${y * 100}%`;
   }
 }
 

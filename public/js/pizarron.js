@@ -338,6 +338,27 @@
           }
           return;
         }
+        if (data.type === 'pizarron_sticker_move' && data.id) {
+          if (lastServerState && Array.isArray(lastServerState.stickers)) {
+            const ls = lastServerState.stickers.find(s => s.id === data.id);
+            if (ls) { ls.x = data.x; ls.y = data.y; }
+          }
+          if (!draftMode && boardState && Array.isArray(boardState.stickers)) {
+            const bs = boardState.stickers.find(s => s.id === data.id);
+            if (bs) { bs.x = data.x; bs.y = data.y; }
+            const el = stageStickers?.querySelector(`[data-sticker-id="${CSS.escape(data.id)}"]`);
+            if (el && !el.dataset.dragging) {
+              el.style.left = `${data.x * 100}%`;
+              el.style.top = `${data.y * 100}%`;
+              const inside = data.x >= 0 && data.x <= 1 && data.y >= 0 && data.y <= 1;
+              el.classList.toggle('is-onscreen', inside);
+              el.classList.toggle('is-backstage', !inside);
+              const pill = el.querySelector('.piz-stk-state-pill');
+              if (pill) pill.textContent = inside ? '🟢 En vivo' : '🙈 Fuera';
+            }
+          }
+          return;
+        }
       } catch (_) {}
     };
 
@@ -659,16 +680,38 @@
     });
   }
 
+  function isInsideStreamFrame(x, y) {
+    return x >= 0 && x <= 1 && y >= 0 && y <= 1;
+  }
+
+  function getBackstageSpawnCoords() {
+    const side = Math.floor(Math.random() * 4);
+    if (side === 0) return { x: -0.10, y: 0.18 + Math.random() * 0.64 }; // izquierda
+    if (side === 1) return { x: 1.10, y: 0.18 + Math.random() * 0.64 };  // derecha
+    if (side === 2) return { x: 0.18 + Math.random() * 0.64, y: -0.10 }; // arriba
+    return { x: 0.18 + Math.random() * 0.64, y: 1.10 };                  // abajo
+  }
+
   function renderStageStickers(stickers) {
     if (!stageStickers) return;
     stageStickers.innerHTML = '';
 
     stickers.forEach(stk => {
+      const sx = stk.x !== undefined ? stk.x : 0.5;
+      const sy = stk.y !== undefined ? stk.y : 0.5;
+      const inside = isInsideStreamFrame(sx, sy);
+
       const item = document.createElement('div');
-      item.className = 'piz-stage-stk-item';
-      item.style.left = `${(stk.x || 0.5) * 100}%`;
-      item.style.top = `${(stk.y || 0.5) * 100}%`;
+      item.className = `piz-stage-stk-item ${inside ? 'is-onscreen' : 'is-backstage'}`;
+      item.dataset.stickerId = stk.id;
+      item.style.left = `${sx * 100}%`;
+      item.style.top = `${sy * 100}%`;
       item.style.transform = `translate(-50%, -50%) scale(${stk.scale || 1})`;
+
+      const statePill = document.createElement('span');
+      statePill.className = 'piz-stk-state-pill';
+      statePill.textContent = inside ? '🟢 En vivo' : '🙈 Fuera';
+      item.appendChild(statePill);
 
       if (stk.kind === 'image') {
         const safe = sanitizeImgSrc(stk.content);
@@ -733,23 +776,43 @@
       ctrls.append(btnShrink, btnGrow, btnDel);
       item.appendChild(ctrls);
 
-      // Drag & Drop del sticker en el stage
+      // Drag & Drop del sticker en tiempo real (desde el backstage hacia el marco OBS)
       item.addEventListener('pointerdown', (e) => {
         if (e.target.closest('.piz-stk-controls')) return;
         e.stopPropagation();
+        item.dataset.dragging = '1';
         item.setPointerCapture(e.pointerId);
         const rect = stageViewport.getBoundingClientRect();
+        let lastLiveSent = 0;
 
         const onMove = (mv) => {
-          const nx = Math.max(0.05, Math.min(0.95, (mv.clientX - rect.left) / rect.width));
-          const ny = Math.max(0.05, Math.min(0.95, (mv.clientY - rect.top) / rect.height));
+          const nx = Math.max(-0.32, Math.min(1.32, (mv.clientX - rect.left) / rect.width));
+          const ny = Math.max(-0.32, Math.min(1.32, (mv.clientY - rect.top) / rect.height));
           item.style.left = `${nx * 100}%`;
           item.style.top = `${ny * 100}%`;
           item.dataset.nx = nx;
           item.dataset.ny = ny;
+
+          const nowInside = isInsideStreamFrame(nx, ny);
+          item.classList.toggle('is-onscreen', nowInside);
+          item.classList.toggle('is-backstage', !nowInside);
+          statePill.textContent = nowInside ? '🟢 En vivo' : '🙈 Fuera';
+
+          const now = Date.now();
+          if (!draftMode && now - lastLiveSent >= 65) {
+            lastLiveSent = now;
+            apiPost('/api/pizarron/stickers', {
+              action: 'update',
+              id: stk.id,
+              x: nx,
+              y: ny,
+              live: true
+            }).catch(() => {});
+          }
         };
 
         const onUp = () => {
+          delete item.dataset.dragging;
           item.removeEventListener('pointermove', onMove);
           item.removeEventListener('pointerup', onUp);
           const nx = parseFloat(item.dataset.nx);
@@ -1115,24 +1178,32 @@
 
   document.querySelectorAll('.piz-stk-img-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
+      const useBackstage = document.getElementById('piz-spawn-backstage')?.checked;
+      const coords = useBackstage
+        ? getBackstageSpawnCoords()
+        : { x: 0.3 + Math.random() * 0.4, y: 0.3 + Math.random() * 0.4 };
       await apiPost('/api/pizarron/stickers', {
         kind: 'image',
         src: btn.dataset.src,
-        x: 0.3 + Math.random() * 0.4,
-        y: 0.3 + Math.random() * 0.4,
+        x: coords.x,
+        y: coords.y,
         scale: 1
       });
-      showToast('Sticker agregado al lienzo', '🦫');
+      showToast(useBackstage ? 'Sticker listo afuera del marco — arrástralo dentro' : 'Sticker agregado al stream', '🦫');
     });
   });
 
   document.querySelectorAll('.piz-stk-emoji-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
+      const useBackstage = document.getElementById('piz-spawn-backstage')?.checked;
+      const coords = useBackstage
+        ? getBackstageSpawnCoords()
+        : { x: 0.3 + Math.random() * 0.4, y: 0.3 + Math.random() * 0.4 };
       await apiPost('/api/pizarron/stickers', {
         kind: 'emoji',
         content: btn.dataset.emoji,
-        x: 0.3 + Math.random() * 0.4,
-        y: 0.3 + Math.random() * 0.4,
+        x: coords.x,
+        y: coords.y,
         scale: 1
       });
     });
@@ -1149,6 +1220,7 @@
   const imgLabelInput = document.getElementById('piz-img-label');
   const btnStageImg = document.getElementById('btn-stage-img');
   const btnAddImgSticker = document.getElementById('btn-add-img-sticker');
+  const btnAddImgBackstage = document.getElementById('btn-add-img-backstage');
   const stagedListEl = document.getElementById('piz-staged-list');
 
   function setPreviewState(statusText, type = 'idle') {
@@ -1162,6 +1234,7 @@
     previewVerifiedSrc = '';
     if (btnStageImg) btnStageImg.disabled = true;
     if (btnAddImgSticker) btnAddImgSticker.disabled = true;
+    if (btnAddImgBackstage) btnAddImgBackstage.disabled = true;
 
     if (!trimmed) {
       if (imgPreviewEl) {
@@ -1189,6 +1262,7 @@
         previewVerifiedSrc = trimmed;
         if (btnStageImg) btnStageImg.disabled = false;
         if (btnAddImgSticker) btnAddImgSticker.disabled = false;
+        if (btnAddImgBackstage) btnAddImgBackstage.disabled = false;
         setPreviewState(`✅ Lista (${imgPreviewEl.naturalWidth}×${imgPreviewEl.naturalHeight}) — aún NO se ve en stream`, 'ok');
       };
       imgPreviewEl.onerror = () => {
@@ -1336,27 +1410,31 @@
     showToast('Guardada en Bandeja Pre-Stream', '🗂️');
   });
 
-  btnAddImgSticker?.addEventListener('click', async () => {
+  async function placeVerifiedImage(toBackstage = false) {
     if (!previewVerifiedSrc) return;
     const scale = (parseInt(imgScaleRange?.value || '100', 10) || 100) / 100;
     const label = (imgLabelInput?.value || '').trim();
+    const coords = toBackstage ? getBackstageSpawnCoords() : { x: 0.5, y: 0.5 };
     const res = await apiPost('/api/pizarron/stickers', {
       kind: 'image',
       src: previewVerifiedSrc,
       label,
-      x: 0.5,
-      y: 0.5,
+      x: coords.x,
+      y: coords.y,
       scale
     });
     if (res.success) {
       if (imgUrlInput) imgUrlInput.value = '';
       if (imgLabelInput) imgLabelInput.value = '';
       loadPreviewImage('');
-      showToast(draftMode ? 'Imagen agregada al borrador' : 'Imagen añadida al pizarrón', '🖼️');
+      showToast(toBackstage ? 'Imagen lista afuera del marco — arrástrala al stream' : 'Imagen añadida al stream', '🖼️');
     } else {
       showToast(res.error || 'No se pudo agregar imagen', '⚠️');
     }
-  });
+  }
+
+  btnAddImgBackstage?.addEventListener('click', () => placeVerifiedImage(true));
+  btnAddImgSticker?.addEventListener('click', () => placeVerifiedImage(false));
 
   renderStagedList();
 
